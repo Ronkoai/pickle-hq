@@ -240,6 +240,7 @@
     if (opts.url) state.db.url = String(opts.url).trim().replace(/\/+$/, "");
     if (opts.key) state.db.key = String(opts.key).trim();
     if (opts.roomCode) state.roomCode = String(opts.roomCode).trim();
+    state.db.enabled = true;
     saveSettings();
 
     if (!state.db.url || !state.db.key) {
@@ -326,9 +327,10 @@
     return copy;
   }
 
-  function disconnect(message) {
+  function disconnect(message, manual) {
     if (sb && rtc) { try { sb.removeChannel(rtc); } catch (e) {} }
     rtc = null;
+    if (manual) { state.db.enabled = false; saveSettings(); }
     setConnection("local", message || "로컬 미리보기");
     saveData();
     emit();
@@ -410,7 +412,7 @@
     init: function () {
       sortMembers();
       emit();
-      if (state.db.url && state.db.key) {
+      if (state.db.url && state.db.key && state.db.enabled !== false) {
         connect({});
       }
     },

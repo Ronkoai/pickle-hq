@@ -1096,7 +1096,7 @@
     var localBtn = el("button", "btn-ghost", "로컬 미리보기로");
     localBtn.type = "button";
     localBtn.addEventListener("click", function () {
-      HQ.disconnect("로컬 미리보기로 전환했어요.");
+      HQ.disconnect("로컬 미리보기로 전환했어요.", true);
       status.textContent = "🟡 로컬 미리보기";
       status.className = "notice";
       toast("로컬 미리보기로 전환했어요");
