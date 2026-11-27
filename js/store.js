@@ -93,8 +93,8 @@
     var yong = (code || "gannali-office") + ":yongjae";
     return [
       { id: uid(), title: "합동 비서실 오픈하고 초대 링크 공유", owner_id: puff, status: "done", created_at: new Date(t - 86400000).toISOString() },
-      { id: uid(), title: "정욱·하린 피클 자리 채우기", owner_id: yong, status: "todo", created_at: new Date(t - 3600000).toISOString() },
-      { id: uid(), title: "Supabase 무료 프로젝트 연결하기", owner_id: yong, status: "todo", created_at: new Date(t - 3000000).toISOString() },
+      { id: uid(), title: "빈 자리에 피클 한 분씩 초대하기", owner_id: puff, status: "todo", created_at: new Date(t - 3600000).toISOString() },
+      { id: uid(), title: "실시간 DB 연결 상태 확인", owner_id: puff, status: "todo", created_at: new Date(t - 3000000).toISOString() },
       { id: uid(), title: "오피스 맵 클레이 톤 다듬기", owner_id: puff, status: "doing", created_at: new Date(t - 1800000).toISOString() },
     ];
   }
@@ -103,15 +103,14 @@
     var t = Date.now();
     return [
       { id: uid(), body: "초대 링크는 ⚙️ 설정 > 초대 링크 복사 로 보내면 돼요.", color: "butter", pinned: true, author_name: "퍼프리", created_at: new Date(t - 8600000).toISOString() },
-      { id: uid(), body: "매주 월요일 09:00 — 주간 정리 (지휘실)", color: "mint", pinned: false, author_name: "용재", created_at: new Date(t - 4600000).toISOString() },
+      { id: uid(), body: "메모는 여기에 붙이면 다 같이 봐요. 중요한 건 📌 로 고정!", color: "mint", pinned: false, author_name: "퍼프리", created_at: new Date(t - 4600000).toISOString() },
     ];
   }
 
   function defaultLimits(code) {
     var c = code || "gannali-office";
     return [
-      { id: uid(), label: "퍼프리 · AI 사용량", member_id: c + ":puffri", used: 62, total: 100, reset_at: "매일 09:00", updated_at: nowISO() },
-      { id: uid(), label: "용재 · Claude Pro", member_id: c + ":yongjae", used: 41, total: 100, reset_at: "매월 1일", updated_at: nowISO() },
+      { id: uid(), label: "퍼프리 · AI 사용량 (예시)", member_id: c + ":puffri", used: 62, total: 100, reset_at: "매일 09:00", updated_at: nowISO() },
     ];
   }
 
