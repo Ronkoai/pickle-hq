@@ -364,7 +364,9 @@
       if (s.roomName && !roomNames[savedRoom]) roomNames[savedRoom] = s.roomName;
       if (s.subtitle && !roomSubs[savedRoom]) roomSubs[savedRoom] = s.subtitle;
       if (s.me && !meByRoom[savedRoom]) meByRoom[savedRoom] = s.me;
-      state.roomCode = savedRoom;
+      // 시작 방은 항상 공개 방 — 기본 주소는 누구에게나 공개 방으로 열린다.
+      // (지난 방은 기억하지 않는다. 특정 방은 ?room= / ?join= 로 바로 열기)
+      state.roomCode = DEFAULT_ROOM;
     }
     // config.js 값 (저장값이 비어 있을 때)
     if (!state.db.url && CFG.supabaseUrl) state.db.url = CFG.supabaseUrl;
