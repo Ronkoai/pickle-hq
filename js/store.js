@@ -486,6 +486,7 @@
     }
     if (/Invalid API key|JWT/i.test(msg)) return "Anon key 가 올바르지 않아요.";
     if (/Failed to fetch|NetworkError/i.test(msg)) return "네트워크 또는 URL 을 확인해 주세요.";
+    if (/timeout/i.test(msg)) return "응답이 없어 로컬 미리보기로 이어갑니다.";
     return msg;
   }
 
@@ -559,7 +560,7 @@
     rtc = null;
   }
 
-  async function loadLiveRoom() {
+  async function loadLiveRoom(guard) {
     var c = client();
     if (!c) throw new Error("Supabase 라이브러리를 불러오지 못했어요.");
 
@@ -575,6 +576,7 @@
     }
     var loaded = {};
     TABLES.forEach(function (t, idx) { loaded[t] = results[idx].data || []; });
+    if (guard && !guard()) return;
 
     // 이 방을 처음 연 경우 기본 멤버·예시를 심는다
     if (!loaded.members.length) {
@@ -604,6 +606,7 @@
       }
     }
     TABLES.forEach(function (t) { if (Array.isArray(loaded[t])) state[t] = loaded[t]; });
+    if (guard && !guard()) return;
     sortMembers();
     ensureMe();
     subscribeRealtime();
@@ -617,6 +620,13 @@
 
   /* ---------- 방 입장 (잠금 확인 → 데이터 로드) ---------- */
   var enterSeq = 0;
+
+  function withTimeout(promise, ms) {
+    return new Promise(function (resolve, reject) {
+      var t = setTimeout(function () { reject(new Error("timeout")); }, ms);
+      promise.then(function (v) { clearTimeout(t); resolve(v); }, function (e) { clearTimeout(t); reject(e); });
+    });
+  }
 
   async function enterRoom(code, opts) {
     opts = opts || {};
@@ -646,25 +656,28 @@
       return { ok: false, locked: true, room: code };
     }
 
+    // 먼저 이 브라우저에 있는 데이터로 바로 그린다 (연결이 느려도 빈 화면을 보지 않게)
+    loadLocalRoom(code);
+    state.dataLoaded = true;
+    emit();
+
     if (liveWanted() && sbReady()) {
+      var guard = function () { return seq === enterSeq; };
       try {
         setConnection("connecting", "연결 중…");
-        await loadLiveRoom();
-        if (seq !== enterSeq) return { ok: false, stale: true };
+        await withTimeout(loadLiveRoom(guard), 9000);
+        if (!guard()) return { ok: false, stale: true };
         setConnection("live", "실시간 연결됨");
       } catch (err) {
-        if (seq !== enterSeq) return { ok: false, stale: true };
+        if (!guard()) return { ok: false, stale: true };
         console.error("[hq] connect failed", err);
         var f = friendlyError(err);
         setConnection("local", f);
         toast("실시간 연결 실패: " + f);
-        loadLocalRoom(code);
       }
     } else {
       setConnection("local", state.db.url && state.db.key ? "로컬 미리보기" : "");
-      loadLocalRoom(code);
     }
-    state.dataLoaded = true;
     updateRooms();
     emit();
     return { ok: true, room: code };
