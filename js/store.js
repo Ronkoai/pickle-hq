@@ -648,15 +648,6 @@
     clearData();
     emit();
 
-    var lock = await resolveLock(code);
-    if (seq !== enterSeq) return { ok: false, stale: true };
-    if (lock.is_locked && !isUnlocked(code)) {
-      state.gateRoom = code;
-      setConnection("gated", "잠긴 방이라 비밀번호가 필요해요");
-      emit();
-      return { ok: false, locked: true, room: code };
-    }
-
     // 공개 방은 잠금 확인을 기다리지 않고 바로 그린다 (기본 주소가 빈 화면이 되지 않게)
     var preLoaded = false;
     if (!roomDef(code).locked) {
@@ -666,7 +657,15 @@
       emit();
     }
 
-    var lock = await resolveLock(code);
+    // 잠금 확인 — DB 응답이 늦으면(1.2초) 이 브라우저의 잠금 정보로 먼저 판단하고,
+    // DB 응답이 오면 게이트를 다시 그린다.
+    var lock = await Promise.race([
+      resolveLock(code),
+      new Promise(function (res) {
+        setTimeout(function () { res(locks[code] || localLock(code)); }, 1200);
+      }),
+    ]);
+    if (!locks[code]) locks[code] = lock;
     if (seq !== enterSeq) return { ok: false, stale: true };
     if (lock.is_locked && !isUnlocked(code)) {
       state.gateRoom = code;
