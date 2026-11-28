@@ -657,10 +657,32 @@
       return { ok: false, locked: true, room: code };
     }
 
-    // 먼저 이 브라우저에 있는 데이터로 바로 그린다 (연결이 느려도 빈 화면을 보지 않게)
-    loadLocalRoom(code);
-    state.dataLoaded = true;
-    emit();
+    // 공개 방은 잠금 확인을 기다리지 않고 바로 그린다 (기본 주소가 빈 화면이 되지 않게)
+    var preLoaded = false;
+    if (!roomDef(code).locked) {
+      loadLocalRoom(code);
+      state.dataLoaded = true;
+      preLoaded = true;
+      emit();
+    }
+
+    var lock = await resolveLock(code);
+    if (seq !== enterSeq) return { ok: false, stale: true };
+    if (lock.is_locked && !isUnlocked(code)) {
+      state.gateRoom = code;
+      state.dataLoaded = false;
+      if (preLoaded) clearData();   // 설정상 공개라도 DB가 잠갔다면 데이터를 비운다
+      setConnection("gated", "잠긴 방이라 비밀번호가 필요해요");
+      emit();
+      return { ok: false, locked: true, room: code };
+    }
+
+    // 이 브라우저에 있는 데이터로 바로 그린다 (연결이 느려도 빈 화면을 보지 않게)
+    if (!preLoaded) {
+      loadLocalRoom(code);
+      state.dataLoaded = true;
+      emit();
+    }
 
     if (liveWanted() && sbReady()) {
       var guard = function () { return seq === enterSeq; };
