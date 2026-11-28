@@ -646,6 +646,7 @@
     updateRooms();
     saveSettings();
     clearData();
+    if (state.connection === "gated") setConnection(liveWanted() ? "connecting" : "local", liveWanted() ? "연결 중…" : "");
     emit();
 
     // 공개 방은 잠금 확인을 기다리지 않고 바로 그린다 (기본 주소가 빈 화면이 되지 않게)

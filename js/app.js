@@ -226,6 +226,7 @@
     $("#gatePinLabel").textContent = setup ? "새 비밀번호 (4자리 이상)" : "비밀번호";
     $("#gatePin").placeholder = setup ? "새 비밀번호" : "비밀번호를 입력하세요";
     $("#gateConfirmWrap").hidden = !setup;
+    $("#gatePin").value = "";
     $("#gatePin2").value = "";
     $("#gateSubmit").textContent = setup ? "🔐 정하고 열기" : "🔓 열기";
     $("#gateErr").textContent = "";
