@@ -135,6 +135,14 @@ create policy office_rooms_select on public.office_rooms for select to anon, aut
 create policy office_rooms_insert on public.office_rooms for insert to anon, authenticated with check (true);
 create policy office_rooms_update on public.office_rooms for update to anon, authenticated using (true) with check (true);
 
+-- ---------- 테이블 권한 (RLS 정책만으로는 API 접근이 열리지 않음) ----------
+grant select, insert, update, delete on public.office_members  to anon, authenticated;
+grant select, insert, update, delete on public.office_messages to anon, authenticated;
+grant select, insert, update, delete on public.office_tasks    to anon, authenticated;
+grant select, insert, update, delete on public.office_memos    to anon, authenticated;
+grant select, insert, update, delete on public.office_limits   to anon, authenticated;
+grant select, insert, update, delete on public.office_rooms    to anon, authenticated;
+
 -- ---------- Realtime ----------
 -- 삭제(DELETE) 이벤트에도 이전 값이 실려 오도록
 alter table public.office_members  replica identity full;
