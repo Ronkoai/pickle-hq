@@ -499,7 +499,8 @@
   async function resolveLock(code) {
     if (liveWanted() && client()) {
       try {
-        var res = await sb.from("office_rooms").select("room_code,name,is_locked,pin_hash").eq("room_code", code).maybeSingle();
+        var q = sb.from("office_rooms").select("room_code,name,is_locked,pin_hash").eq("room_code", code).maybeSingle();
+        var res = await withTimeout(q, 5000);
         if (!res.error && res.data) {
           locks[code] = {
             room_code: code,
