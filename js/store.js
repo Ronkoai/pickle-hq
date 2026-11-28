@@ -1,15 +1,48 @@
 /* ============================================================
  * 갠날이 오피스 — 데이터 저장소
- *  - 로컬 미리보기: 브라우저 localStorage (기능 100% 동작)
+ *  - 로컬 미리보기: 브라우저 localStorage (방마다 따로 저장)
  *  - 실시간 모드  : Supabase (office_members / messages / tasks / memos / limits)
+ *  - 방 잠금      : office_rooms
+ *      pin_hash = SHA-256(방코드 + ":" + 비밀번호)  ← 평문은 어디에도 저장하지 않음
  * ============================================================ */
 (function () {
   "use strict";
 
   var CFG = window.PICKLE_HQ_CONFIG || {};
   var LS_SETTINGS = "pickle-hq:settings:v1";
-  var LS_DATA = "pickle-hq:data:v1";
+  var LS_DATA_LEGACY = "pickle-hq:data:v1";     // 예전 단일 방 저장분 (gannali-office 로 이어받음)
+  var LS_ROOMS = "pickle-hq:rooms:v1";          // 로컬 모드 방 잠금 정보 (pin_hash 만)
+  var SS_UNLOCKED = "pickle-hq:unlocked:v1";    // 이 탭에서 연 잠금 방 (탭 닫으면 자동 잠금)
   var TABLES = ["members", "messages", "tasks", "memos", "limits"];
+  var DEFAULT_ROOM = CFG.roomCode || "gannali-office";
+
+  var ROOM_FALLBACK = [
+    {
+      code: "gannali-office", name: "갠날이 오피스", label: "공개 체험용", icon: "🌐",
+      subtitle: "합동 운영 · 실시간 동기화", locked: false,
+      desc: "누구나 둘러보는 공개 오피스. 링크를 받은 사람이 체험하는 방이에요.",
+    },
+    {
+      code: "gannali-family", name: "갠날이 오피스 · 가정", label: "가정용", icon: "🏠",
+      subtitle: "가족 전용 · 비밀번호 잠금", locked: true,
+      desc: "가족 대화와 가족 피클의 공간.",
+    },
+    {
+      code: "gannali-work", name: "갠날이 오피스 · 업무", label: "업무용", icon: "💼",
+      subtitle: "업무 전용 · 비밀번호 잠금", locked: true,
+      desc: "실제 업무와 비즈니스 협업 공간.",
+    },
+  ];
+
+  function roomDefs() {
+    return (CFG.rooms && CFG.rooms.length) ? CFG.rooms : ROOM_FALLBACK;
+  }
+  function roomDef(code) {
+    var list = roomDefs();
+    for (var i = 0; i < list.length; i++) if (list[i].code === code) return list[i];
+    // 목록에 없는 방 코드(예: ?room=내방)도 그대로 쓸 수 있게
+    return { code: code, name: code, label: code, icon: "🌐", subtitle: "사용자 지정 방", locked: false, desc: "" };
+  }
 
   var CHANNELS = [
     { id: "boardroom", name: "대회의실", icon: "🏛️", desc: "안건을 모아 길게 논의하는 방" },
@@ -42,8 +75,118 @@
     try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
   }
 
-  /* ---------- 기본값 ---------- */
-  // id 는 "방코드:슬러그" — 방마다 충돌하지 않고 사람이 읽을 수 있게
+  /* ============================================================
+   * SHA-256 (Web Crypto 우선, 없으면 같은 결과를 내는 순수 JS)
+   * ============================================================ */
+  var SHA256_K = [
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+  ];
+
+  function utf8Bytes(str) {
+    var out = [], i, c, c2, cp;
+    str = String(str);
+    for (i = 0; i < str.length; i++) {
+      c = str.charCodeAt(i);
+      if (c < 0x80) out.push(c);
+      else if (c < 0x800) out.push(0xc0 | (c >> 6), 0x80 | (c & 63));
+      else if (c >= 0xd800 && c <= 0xdbff && i + 1 < str.length) {
+        c2 = str.charCodeAt(i + 1);
+        if (c2 >= 0xdc00 && c2 <= 0xdfff) {
+          cp = 0x10000 + ((c - 0xd800) << 10) + (c2 - 0xdc00);
+          out.push(0xf0 | (cp >> 18), 0x80 | ((cp >> 12) & 63), 0x80 | ((cp >> 6) & 63), 0x80 | (cp & 63));
+          i++;
+        } else {
+          out.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+        }
+      } else out.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 63), 0x80 | (c & 63));
+    }
+    return out;
+  }
+
+  function sha256Bytes(bytes) {
+    var H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+    var l = bytes.length;
+    var withOne = l + 1;
+    var total = withOne + 8;
+    var padded = total + ((64 - (total % 64)) % 64);
+    var m = new Array(padded);
+    var i;
+    for (i = 0; i < l; i++) m[i] = bytes[i] & 255;
+    m[l] = 0x80;
+    for (i = l + 1; i < padded; i++) m[i] = 0;
+    var bits = l * 8;
+    var hi = Math.floor(bits / 4294967296);
+    var lo = bits >>> 0;
+    m[padded - 8] = (hi >>> 24) & 255;
+    m[padded - 7] = (hi >>> 16) & 255;
+    m[padded - 6] = (hi >>> 8) & 255;
+    m[padded - 5] = hi & 255;
+    m[padded - 4] = (lo >>> 24) & 255;
+    m[padded - 3] = (lo >>> 16) & 255;
+    m[padded - 2] = (lo >>> 8) & 255;
+    m[padded - 1] = lo & 255;
+
+    var w = new Array(64);
+    for (var off = 0; off < padded; off += 64) {
+      for (i = 0; i < 16; i++) {
+        w[i] = ((m[off + i * 4] << 24) | (m[off + i * 4 + 1] << 16) | (m[off + i * 4 + 2] << 8) | m[off + i * 4 + 3]) | 0;
+      }
+      for (i = 16; i < 64; i++) {
+        var x = w[i - 15], y = w[i - 2];
+        var s0 = ((x >>> 7) | (x << 25)) ^ ((x >>> 18) | (x << 14)) ^ (x >>> 3);
+        var s1 = ((y >>> 17) | (y << 15)) ^ ((y >>> 19) | (y << 13)) ^ (y >>> 10);
+        w[i] = (w[i - 16] + s0 + w[i - 7] + s1) | 0;
+      }
+      var a = H[0], b = H[1], c = H[2], d = H[3], e = H[4], f = H[5], g = H[6], h = H[7];
+      for (i = 0; i < 64; i++) {
+        var S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
+        var ch = (e & f) ^ (~e & g);
+        var t1 = (h + S1 + ch + SHA256_K[i] + w[i]) | 0;
+        var S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
+        var maj = (a & b) ^ (a & c) ^ (b & c);
+        var t2 = (S0 + maj) | 0;
+        h = g; g = f; f = e; e = (d + t1) | 0;
+        d = c; c = b; b = a; a = (t1 + t2) | 0;
+      }
+      H[0] = (H[0] + a) | 0; H[1] = (H[1] + b) | 0; H[2] = (H[2] + c) | 0; H[3] = (H[3] + d) | 0;
+      H[4] = (H[4] + e) | 0; H[5] = (H[5] + f) | 0; H[6] = (H[6] + g) | 0; H[7] = (H[7] + h) | 0;
+    }
+    var hex = "";
+    for (i = 0; i < 8; i++) {
+      hex += ("00000000" + (H[i] >>> 0).toString(16)).slice(-8);
+    }
+    return hex;
+  }
+
+  function bufToHex(buf) {
+    var view = new Uint8Array(buf), out = "";
+    for (var i = 0; i < view.length; i++) out += ("0" + view[i].toString(16)).slice(-2);
+    return out;
+  }
+
+  function sha256Hex(text) {
+    if (window.crypto && window.crypto.subtle && window.crypto.subtle.digest) {
+      try {
+        return window.crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)).then(bufToHex).catch(function () {
+          return sha256Bytes(utf8Bytes(text));
+        });
+      } catch (e) { /* 아래 fallback */ }
+    }
+    return Promise.resolve(sha256Bytes(utf8Bytes(text)));
+  }
+
+  function hashPin(code, pin) { return sha256Hex(String(code) + ":" + String(pin)); }
+
+  /* ============================================================
+   * 기본 예시 데이터 (방마다 한 벌)
+   * ============================================================ */
   function defaultMembers(code) {
     var c = code || "gannali-office";
     var base = Date.now();
@@ -90,7 +233,6 @@
   function defaultTasks(code) {
     var t = Date.now();
     var puff = (code || "gannali-office") + ":puffri";
-    var yong = (code || "gannali-office") + ":yongjae";
     return [
       { id: uid(), title: "합동 비서실 오픈하고 초대 링크 공유", owner_id: puff, status: "done", created_at: new Date(t - 86400000).toISOString() },
       { id: uid(), title: "빈 자리에 피클 한 분씩 초대하기", owner_id: puff, status: "todo", created_at: new Date(t - 3600000).toISOString() },
@@ -115,14 +257,17 @@
   }
 
   var defaults = {
-    roomCode: CFG.roomCode || "gannali-office",
-    roomName: CFG.roomName || "갠날이 오피스",
-    subtitle: CFG.subtitle || "합동 운영 · 실시간 동기화",
+    roomCode: DEFAULT_ROOM,
+    roomName: roomDef(DEFAULT_ROOM).name,
+    subtitle: roomDef(DEFAULT_ROOM).subtitle,
     me: "",
     motion: true,
     viewMode: "clay",
     connection: "local",
     db: { url: "", key: "" },
+    rooms: [],
+    gateRoom: null,
+    dataLoaded: false,
     members: [],
     messages: [],
     tasks: [],
@@ -132,59 +277,154 @@
 
   var state = JSON.parse(JSON.stringify(defaults));
 
-  /* 설정 + 로컬 데이터 복원 */
-  (function boot() {
-    var savedSettings = readJSON(LS_SETTINGS, null);
-    if (savedSettings) {
-      ["roomCode", "roomName", "subtitle", "me", "motion", "viewMode"].forEach(function (k) {
-        if (savedSettings[k] !== undefined) state[k] = savedSettings[k];
-      });
-      if (savedSettings.db) state.db = savedSettings.db;
+  var meByRoom = {};
+  var roomNames = {};
+  var roomSubs = {};
+  var locks = {};          // code -> { room_code, name, is_locked, pin_hash, source }
+  var pendingRoom = "";    // ?room= / ?join= 으로 들어온 방
+
+  function dataKey(code) { return "pickle-hq:data:v1:" + code; }
+
+  /* ---------- 방 이름 ---------- */
+  function roomName(code) { return roomNames[code] || roomDef(code).name || code; }
+  function roomSub(code) { return roomSubs[code] || roomDef(code).subtitle || ""; }
+
+  /* ---------- 잠금 정보 ---------- */
+  function localRooms() { return readJSON(LS_ROOMS, {}); }
+  function localLock(code) {
+    var map = localRooms();
+    var row = map[code];
+    if (row) {
+      return { room_code: code, name: row.name || roomName(code), is_locked: !!row.is_locked, pin_hash: row.pin_hash || null, source: "local" };
     }
-    // config.js 에 키가 들어 있으면 그것을 우선 (저장값이 비어 있을 때)
+    var d = roomDef(code);
+    return { room_code: code, name: roomName(code), is_locked: !!d.locked, pin_hash: null, source: "local" };
+  }
+  function saveLocalLock(info) {
+    var map = localRooms();
+    map[info.room_code] = { name: info.name, is_locked: !!info.is_locked, pin_hash: info.pin_hash || null, updated_at: nowISO() };
+    writeJSON(LS_ROOMS, map);
+  }
+
+  function unlockedList() {
+    try { return JSON.parse(sessionStorage.getItem(SS_UNLOCKED) || "[]") || []; } catch (e) { return []; }
+  }
+  function isUnlocked(code) { return unlockedList().indexOf(code) !== -1; }
+  function markUnlocked(code) {
+    var list = unlockedList();
+    if (list.indexOf(code) === -1) list.push(code);
+    try { sessionStorage.setItem(SS_UNLOCKED, JSON.stringify(list)); } catch (e) {}
+  }
+  function forgetUnlocked(code) {
+    var list = unlockedList().filter(function (c) { return c !== code; });
+    try { sessionStorage.setItem(SS_UNLOCKED, JSON.stringify(list)); } catch (e) {}
+  }
+
+  function updateRooms() {
+    state.rooms = roomDefs().map(function (d) {
+      var l = locks[d.code];
+      return {
+        code: d.code,
+        name: roomName(d.code),
+        label: d.label,
+        icon: d.icon,
+        subtitle: roomSub(d.code),
+        locked: l ? !!l.is_locked : !!d.locked,
+        hasPin: !!(l && l.pin_hash),
+        unlocked: isUnlocked(d.code),
+        active: d.code === state.roomCode,
+      };
+    });
+  }
+
+  /* ---------- 설정 / 로컬 데이터 복원 ---------- */
+  function saveSettings() {
+    writeJSON(LS_SETTINGS, {
+      roomCode: state.roomCode,
+      meByRoom: meByRoom,
+      roomNames: roomNames,
+      subtitles: roomSubs,
+      me: state.me,
+      motion: state.motion,
+      viewMode: state.viewMode,
+      db: state.db,
+    });
+  }
+
+  (function boot() {
+    var s = readJSON(LS_SETTINGS, null);
+    if (s) {
+      ["motion", "viewMode"].forEach(function (k) { if (s[k] !== undefined) state[k] = s[k]; });
+      if (s.db) state.db = s.db;
+      if (s.meByRoom) meByRoom = s.meByRoom;
+      if (s.roomNames) roomNames = s.roomNames;
+      if (s.subtitles) roomSubs = s.subtitles;
+      var savedRoom = s.roomCode || DEFAULT_ROOM;
+      // 예전 설정(단일 방)에서 옮겨오기
+      if (s.roomName && !roomNames[savedRoom]) roomNames[savedRoom] = s.roomName;
+      if (s.subtitle && !roomSubs[savedRoom]) roomSubs[savedRoom] = s.subtitle;
+      if (s.me && !meByRoom[savedRoom]) meByRoom[savedRoom] = s.me;
+      state.roomCode = savedRoom;
+    }
+    // config.js 값 (저장값이 비어 있을 때)
     if (!state.db.url && CFG.supabaseUrl) state.db.url = CFG.supabaseUrl;
     if (!state.db.key && CFG.supabaseAnonKey) state.db.key = CFG.supabaseAnonKey;
 
-    // URL 쿼리 우선순위: ?sb=&key=&room=
+    // URL: ?sb=&key= 및 ?room= / ?join=
     try {
       var q = new URLSearchParams(location.search);
       if (q.get("sb")) state.db.url = q.get("sb");
       if (q.get("key")) state.db.key = q.get("key");
-      if (q.get("room")) state.roomCode = q.get("room");
+      pendingRoom = q.get("room") || q.get("join") || "";
+      if (pendingRoom) state.roomCode = pendingRoom;
     } catch (e) {}
 
-    var savedData = readJSON(LS_DATA, null);
-    if (savedData && savedData.members && savedData.members.length) {
-      TABLES.forEach(function (t) { if (Array.isArray(savedData[t])) state[t] = savedData[t]; });
-    } else {
-      state.members = defaultMembers(state.roomCode);
-      state.messages = defaultMessages(state.roomCode);
-      state.tasks = defaultTasks(state.roomCode);
-      state.memos = defaultMemos();
-      state.limits = defaultLimits(state.roomCode);
-    }
-    // 내 피클이 없으면(저장값 불일치) 용재 → 첫 비서 순으로 맞춤
-    if (!memberById(state.me)) {
-      var yong = state.members.find(function (m) { return /:yongjae$/.test(m.id) || m.id === "yongjae"; });
-      state.me = yong ? yong.id : (seededMembers()[0] ? seededMembers()[0].id : "");
+    state.roomName = roomName(state.roomCode);
+    state.subtitle = roomSub(state.roomCode);
+    updateRooms();
+
+    // 이 브라우저에 열려 있던 방 데이터를 먼저 그려 두고, 실시간 연결이 오면 덮어쓴다.
+    // (잠긴 방인데 아직 안 열었으면 데이터는 읽지 않는다)
+    if (!roomDef(state.roomCode).locked || isUnlocked(state.roomCode)) {
+      loadLocalRoom(state.roomCode);
     }
   })();
 
-  function saveSettings() {
-    writeJSON(LS_SETTINGS, {
-      roomCode: state.roomCode, roomName: state.roomName, subtitle: state.subtitle,
-      me: state.me, motion: state.motion, viewMode: state.viewMode, db: state.db,
-    });
+  function clearData() {
+    state.members = [];
+    state.messages = [];
+    state.tasks = [];
+    state.memos = [];
+    state.limits = [];
   }
+
+  function loadLocalRoom(code) {
+    var saved = readJSON(dataKey(code), null);
+    if (!saved && code === DEFAULT_ROOM) saved = readJSON(LS_DATA_LEGACY, null); // 예전 단일 방 저장분
+    if (saved && Array.isArray(saved.members) && saved.members.length) {
+      TABLES.forEach(function (t) { if (Array.isArray(saved[t])) state[t] = saved[t]; });
+    } else {
+      state.members = defaultMembers(code);
+      state.messages = defaultMessages(code);
+      state.tasks = defaultTasks(code);
+      state.memos = defaultMemos();
+      state.limits = defaultLimits(code);
+    }
+    sortMembers();
+    ensureMe();
+  }
+
   var saveTimer = null;
   function saveData() {
     if (state.connection === "live") return; // 실시간 모드에서는 DB가 원본
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(function () {
-      var out = {};
-      TABLES.forEach(function (t) { out[t] = state[t]; });
-      writeJSON(LS_DATA, out);
-    }, 120);
+    saveTimer = setTimeout(function () { flushRoom(state.roomCode); }, 120);
+  }
+  function flushRoom(code) {
+    if (state.connection === "live" || !code) return;
+    var out = {};
+    TABLES.forEach(function (t) { out[t] = state[t]; });
+    writeJSON(dataKey(code), out);
   }
 
   function toast(msg) {
@@ -205,6 +445,15 @@
   function channelById(id) {
     return CHANNELS.find(function (c) { return c.id === id; }) || CHANNELS[0];
   }
+  function ensureMe() {
+    var want = meByRoom[state.roomCode];
+    if (want && memberById(want)) { state.me = want; return; }
+    var yong = state.members.find(function (m) { return /:yongjae$/.test(m.id); });
+    var first = seededMembers()[0];
+    state.me = yong ? yong.id : (first ? first.id : "");
+    meByRoom[state.roomCode] = state.me;
+    saveSettings();
+  }
 
   /* ============================================================
    * Supabase
@@ -223,6 +472,9 @@
   function sbReady() {
     return !!(state.db.url && state.db.key && window.supabase && window.supabase.createClient);
   }
+  function liveWanted() {
+    return !!(state.db.url && state.db.key && state.db.enabled !== false);
+  }
 
   function friendlyError(err) {
     if (!err) return "알 수 없는 오류";
@@ -235,90 +487,124 @@
     return msg;
   }
 
-  async function connect(opts) {
-    opts = opts || {};
-    if (opts.url) state.db.url = String(opts.url).trim().replace(/\/+$/, "");
-    if (opts.key) state.db.key = String(opts.key).trim();
-    if (opts.roomCode) state.roomCode = String(opts.roomCode).trim();
-    state.db.enabled = true;
-    saveSettings();
+  function client() {
+    if (!sb && sbReady()) sb = window.supabase.createClient(state.db.url, state.db.key, { auth: { persistSession: false } });
+    return sb;
+  }
 
-    if (!state.db.url || !state.db.key) {
-      disconnect("로컬 미리보기로 동작합니다.");
-      return { ok: false, message: "URL 과 anon key 를 입력해 주세요." };
+  /* ---------- 방 잠금 정보 읽기 (office_rooms) ---------- */
+  async function resolveLock(code) {
+    if (liveWanted() && client()) {
+      try {
+        var res = await sb.from("office_rooms").select("room_code,name,is_locked,pin_hash").eq("room_code", code).maybeSingle();
+        if (!res.error && res.data) {
+          locks[code] = {
+            room_code: code,
+            name: res.data.name || roomName(code),
+            is_locked: !!res.data.is_locked,
+            pin_hash: res.data.pin_hash || null,
+            source: "db",
+          };
+          updateRooms();
+          return locks[code];
+        }
+        if (res.error && res.error.code !== "PGRST116") {
+          // office_rooms 가 아직 없으면 이 브라우저 기준으로만 잠근다 (앱은 계속 동작)
+          dbInfo.roomsTable = false;
+        }
+      } catch (e) { dbInfo.roomsTable = false; }
     }
-    if (!sbReady()) {
-      disconnect("Supabase 라이브러리를 불러오지 못했어요 (오프라인).");
-      return { ok: false, message: "Supabase 라이브러리를 불러오지 못했어요. 네트워크를 확인해 주세요." };
+    locks[code] = localLock(code);
+    updateRooms();
+    return locks[code];
+  }
+
+  async function saveLock(info) {
+    var lock = locks[info.room_code] || { source: "local" };
+    var useDb = lock.source === "db" && liveWanted() && client();
+    if (useDb) {
+      var row = {
+        room_code: info.room_code,
+        name: info.name || roomName(info.room_code),
+        is_locked: !!info.is_locked,
+        pin_hash: info.pin_hash || null,
+        updated_at: nowISO(),
+      };
+      var res = await sb.from("office_rooms").upsert(row);
+      if (!res.error) {
+        locks[info.room_code] = Object.assign({ source: "db" }, row);
+        updateRooms();
+        return { ok: true, source: "db" };
+      }
+      console.error("[hq] room lock save failed", res.error);
+      saveLocalLock(row);
+      locks[info.room_code] = Object.assign({ source: "local" }, row);
+      updateRooms();
+      return { ok: true, source: "local", message: friendlyError(res.error) };
     }
+    saveLocalLock(info);
+    locks[info.room_code] = Object.assign({ source: "local" }, {
+      room_code: info.room_code, name: info.name || roomName(info.room_code),
+      is_locked: !!info.is_locked, pin_hash: info.pin_hash || null,
+    });
+    updateRooms();
+    return { ok: true, source: "local" };
+  }
 
-    setConnection("connecting", "연결 중…");
-    try {
-      if (!sb) sb = window.supabase.createClient(state.db.url, state.db.key, { auth: { persistSession: false } });
+  /* ---------- 방 데이터 ---------- */
+  function teardownRealtime() {
+    if (sb && rtc) { try { sb.removeChannel(rtc); } catch (e) {} }
+    rtc = null;
+  }
 
-      var probe = await sb.from("office_members").select("id").eq("room_code", state.roomCode).limit(1);
-      if (probe.error) throw probe.error;
+  async function loadLiveRoom() {
+    var c = client();
+    if (!c) throw new Error("Supabase 라이브러리를 불러오지 못했어요.");
 
-      // 5개 테이블 읽기
-      var ORDER_COL = { members: "sort", messages: "created_at", tasks: "created_at", memos: "created_at", limits: "updated_at" };
-      var results = await Promise.all(TABLES.map(function (t) {
-        return sb.from("office_" + t).select("*").eq("room_code", state.roomCode).order(ORDER_COL[t] || "created_at", { ascending: true });
-      }));
-      for (var i = 0; i < results.length; i++) {
-        if (results[i].error) throw results[i].error;
-      }
+    var probe = await c.from("office_members").select("id").eq("room_code", state.roomCode).limit(1);
+    if (probe.error) throw probe.error;
 
-      var loaded = {};
-      TABLES.forEach(function (t, idx) { loaded[t] = results[idx].data || []; });
-
-      // 멤버가 하나도 없으면 기본 멤버를 심는다 (방 최초 개설)
-      if (!loaded.members.length) {
-        var seed = defaultMembers(state.roomCode);
-        var ins = await sb.from("office_members").insert(seed.map(withRoom));
-        if (ins.error) throw ins.error;
-        loaded.members = seed;
-        if (!loaded.limits.length) {
-          var lim = defaultLimits(state.roomCode);
-          var limRes = await sb.from("office_limits").insert(lim.map(withRoom));
-          if (!limRes.error) loaded.limits = lim;
-        }
-        if (!loaded.messages.length) {
-          var msg = defaultMessages(state.roomCode);
-          var msgRes = await sb.from("office_messages").insert(msg.map(withRoom));
-          if (!msgRes.error) loaded.messages = msg;
-        }
-        if (!loaded.tasks.length) {
-          var tsk = defaultTasks(state.roomCode);
-          var tskRes = await sb.from("office_tasks").insert(tsk.map(withRoom));
-          if (!tskRes.error) loaded.tasks = tsk;
-        }
-        if (!loaded.memos.length) {
-          var memo = defaultMemos();
-          var memoRes = await sb.from("office_memos").insert(memo.map(withRoom));
-          if (!memoRes.error) loaded.memos = memo;
-        }
-      }
-
-      TABLES.forEach(function (t) { if (Array.isArray(loaded[t])) state[t] = loaded[t]; });
-
-      // 내 피클이 이 방에 없으면 용재 → 첫 비서 순으로
-      if (!memberById(state.me)) {
-        var yong = state.members.find(function (m) { return /:yongjae$/.test(m.id); });
-        state.me = yong ? yong.id : (seededMembers()[0] ? seededMembers()[0].id : "");
-        saveSettings();
-      }
-
-      subscribeRealtime();
-      setConnection("live", "실시간 연결됨");
-      emit();
-      return { ok: true, message: "실시간 연결됐어요." };
-    } catch (err) {
-      console.error("[hq] connect failed", err);
-      var f = friendlyError(err);
-      setConnection("local", f);
-      toast("실시간 연결 실패: " + f);
-      return { ok: false, message: f };
+    var ORDER_COL = { members: "sort", messages: "created_at", tasks: "created_at", memos: "created_at", limits: "updated_at" };
+    var results = await Promise.all(TABLES.map(function (t) {
+      return c.from("office_" + t).select("*").eq("room_code", state.roomCode).order(ORDER_COL[t] || "created_at", { ascending: true });
+    }));
+    for (var i = 0; i < results.length; i++) {
+      if (results[i].error) throw results[i].error;
     }
+    var loaded = {};
+    TABLES.forEach(function (t, idx) { loaded[t] = results[idx].data || []; });
+
+    // 이 방을 처음 연 경우 기본 멤버·예시를 심는다
+    if (!loaded.members.length) {
+      var seed = defaultMembers(state.roomCode);
+      var ins = await c.from("office_members").insert(seed.map(withRoom));
+      if (ins.error) throw ins.error;
+      loaded.members = seed;
+      if (!loaded.limits.length) {
+        var lim = defaultLimits(state.roomCode);
+        var limRes = await c.from("office_limits").insert(lim.map(withRoom));
+        if (!limRes.error) loaded.limits = lim;
+      }
+      if (!loaded.messages.length) {
+        var msg = defaultMessages(state.roomCode);
+        var msgRes = await c.from("office_messages").insert(msg.map(withRoom));
+        if (!msgRes.error) loaded.messages = msg;
+      }
+      if (!loaded.tasks.length) {
+        var tsk = defaultTasks(state.roomCode);
+        var tskRes = await c.from("office_tasks").insert(tsk.map(withRoom));
+        if (!tskRes.error) loaded.tasks = tsk;
+      }
+      if (!loaded.memos.length) {
+        var memo = defaultMemos();
+        var memoRes = await c.from("office_memos").insert(memo.map(withRoom));
+        if (!memoRes.error) loaded.memos = memo;
+      }
+    }
+    TABLES.forEach(function (t) { if (Array.isArray(loaded[t])) state[t] = loaded[t]; });
+    sortMembers();
+    ensureMe();
+    subscribeRealtime();
   }
 
   function withRoom(row) {
@@ -327,24 +613,72 @@
     return copy;
   }
 
-  function disconnect(message, manual) {
-    if (sb && rtc) { try { sb.removeChannel(rtc); } catch (e) {} }
-    rtc = null;
-    if (manual) { state.db.enabled = false; saveSettings(); }
-    setConnection("local", message || "로컬 미리보기");
-    saveData();
+  /* ---------- 방 입장 (잠금 확인 → 데이터 로드) ---------- */
+  var enterSeq = 0;
+
+  async function enterRoom(code, opts) {
+    opts = opts || {};
+    code = code || state.roomCode;
+    var seq = ++enterSeq;
+    var prev = state.roomCode;
+    clearTimeout(saveTimer);
+    if (prev && prev !== code) flushRoom(prev);
+
+    teardownRealtime();
+    state.roomCode = code;
+    state.roomName = roomName(code);
+    state.subtitle = roomSub(code);
+    state.gateRoom = null;
+    state.dataLoaded = false;
+    updateRooms();
+    saveSettings();
+    clearData();
     emit();
+
+    var lock = await resolveLock(code);
+    if (seq !== enterSeq) return { ok: false, stale: true };
+    if (lock.is_locked && !isUnlocked(code)) {
+      state.gateRoom = code;
+      emit();
+      return { ok: false, locked: true, room: code };
+    }
+
+    if (liveWanted() && sbReady()) {
+      try {
+        setConnection("connecting", "연결 중…");
+        await loadLiveRoom();
+        if (seq !== enterSeq) return { ok: false, stale: true };
+        setConnection("live", "실시간 연결됨");
+      } catch (err) {
+        if (seq !== enterSeq) return { ok: false, stale: true };
+        console.error("[hq] connect failed", err);
+        var f = friendlyError(err);
+        setConnection("local", f);
+        toast("실시간 연결 실패: " + f);
+        loadLocalRoom(code);
+      }
+    } else {
+      setConnection("local", state.db.url && state.db.key ? "로컬 미리보기" : "");
+      loadLocalRoom(code);
+    }
+    state.dataLoaded = true;
+    updateRooms();
+    emit();
+    return { ok: true, room: code };
   }
 
   function subscribeRealtime() {
-    if (!sb) return;
-    if (rtc) { try { sb.removeChannel(rtc); } catch (e) {} }
-    var ch = sb.channel("hq:" + state.roomCode);
+    var c = client();
+    if (!c) return;
+    teardownRealtime();
+    var roomCode = state.roomCode;
+    var ch = c.channel("hq:" + roomCode);
     TABLES.forEach(function (t) {
       ch = ch.on("postgres_changes", {
         event: "*", schema: "public", table: "office_" + t,
-        filter: "room_code=eq." + state.roomCode,
+        filter: "room_code=eq." + roomCode,
       }, function (payload) {
+        if (state.roomCode !== roomCode) return;
         applyRealtime(t, payload);
       });
     });
@@ -361,6 +695,7 @@
     if (!Array.isArray(list)) return;
     var row = payload.new || payload.old;
     if (!row) return;
+    if (row.room_code && row.room_code !== state.roomCode) return;
     if (payload.eventType === "DELETE") {
       state[table] = list.filter(function (r) { return r.id !== row.id; });
     } else {
@@ -396,9 +731,12 @@
     });
   }
 
-  /* ---------- 공개 API ---------- */
+  /* ============================================================
+   * 공개 API
+   * ============================================================ */
   var API = {
     CHANNELS: CHANNELS,
+    DEFAULT_ROOM: DEFAULT_ROOM,
     state: state,
     onChange: onChange,
     emit: emit,
@@ -408,22 +746,98 @@
     onlineCount: onlineCount,
     channelById: channelById,
     dbInfo: dbInfo,
+    pendingRoom: function () { return pendingRoom; },
+    roomDefs: roomDefs,
 
     init: function () {
       sortMembers();
+      updateRooms();
       emit();
-      if (state.db.url && state.db.key && state.db.enabled !== false) {
-        connect({});
+      enterRoom(state.roomCode);
+    },
+
+    /* 방 전환 / 잠금 */
+    enterRoom: enterRoom,
+    roomInfo: function (code) {
+      var l = locks[code] || localLock(code);
+      return {
+        code: code, name: roomName(code), label: roomDef(code).label, icon: roomDef(code).icon,
+        desc: roomDef(code).desc || "",
+        locked: !!l.is_locked, hasPin: !!l.pin_hash, unlocked: isUnlocked(code),
+        source: l.source || "local", isLiveSource: (l.source === "db"),
+      };
+    },
+    isUnlocked: isUnlocked,
+    unlockRoom: async function (code, pin) {
+      var lock = locks[code] || await resolveLock(code);
+      if (!lock.is_locked) { markUnlocked(code); updateRooms(); emit(); return { ok: true }; }
+      if (!lock.pin_hash) {
+        return { ok: false, needSetup: true, message: "이 방은 아직 비밀번호가 없어요. 지금 정하면 이 방이 잠깁니다." };
       }
+      var h = await hashPin(code, pin);
+      if (h === lock.pin_hash) {
+        markUnlocked(code); updateRooms(); emit();
+        return { ok: true };
+      }
+      return { ok: false, message: "비밀번호가 맞지 않아요." };
+    },
+    setRoomPin: async function (code, pin) {
+      pin = String(pin || "");
+      if (pin.length < 4) return { ok: false, message: "비밀번호는 4자리 이상으로 정해 주세요." };
+      var h = await hashPin(code, pin);
+      var res = await saveLock({ room_code: code, name: roomName(code), is_locked: true, pin_hash: h });
+      markUnlocked(code);
+      updateRooms(); emit();
+      return res;
+    },
+    changeRoomPin: async function (code, oldPin, newPin) {
+      var lock = locks[code] || await resolveLock(code);
+      if (lock.pin_hash) {
+        var oldHash = await hashPin(code, oldPin);
+        if (oldHash !== lock.pin_hash) return { ok: false, message: "지금 비밀번호가 맞지 않아요." };
+      }
+      return API.setRoomPin(code, newPin);
+    },
+    lockRoom: async function (code) {
+      code = code || state.roomCode;
+      forgetUnlocked(code);
+      updateRooms(); emit();
+      if (code === state.roomCode) return enterRoom(DEFAULT_ROOM);
+      return { ok: true };
+    },
+    resetLocalLock: function (code) {
+      var map = localRooms();
+      if (map[code]) { delete map[code]; writeJSON(LS_ROOMS, map); }
+      locks[code] = localLock(code);
+      forgetUnlocked(code);
+      updateRooms(); emit();
+      return { ok: true };
     },
 
     /* 설정 */
     setSettings: function (patch) {
-      Object.assign(state, patch);
+      if (patch.roomName !== undefined) {
+        roomNames[state.roomCode] = patch.roomName;
+        state.roomName = patch.roomName;
+      }
+      if (patch.subtitle !== undefined) {
+        roomSubs[state.roomCode] = patch.subtitle;
+        state.subtitle = patch.subtitle;
+      }
+      if (patch.roomCode && patch.roomCode !== state.roomCode) {
+        saveSettings();
+        return enterRoom(patch.roomCode);
+      }
+      saveSettings();
+      updateRooms();
+      emit();
+    },
+    setMe: function (id) {
+      state.me = id;
+      meByRoom[state.roomCode] = id;
       saveSettings();
       emit();
     },
-    setMe: function (id) { state.me = id; saveSettings(); emit(); },
     setMotion: function (on) { state.motion = !!on; saveSettings(); emit(); },
     setViewMode: function (mode) { state.viewMode = mode === "basic" ? "basic" : "clay"; saveSettings(); emit(); },
 
@@ -564,14 +978,44 @@
     },
 
     /* DB */
-    connect: connect,
+    connect: async function (opts) {
+      opts = opts || {};
+      if (opts.url) state.db.url = String(opts.url).trim().replace(/\/+$/, "");
+      if (opts.key) state.db.key = String(opts.key).trim();
+      state.db.enabled = true;
+      saveSettings();
+      if (!state.db.url || !state.db.key) {
+        state.db.enabled = false;
+        saveSettings();
+        disconnect("로컬 미리보기로 동작합니다.");
+        return { ok: false, message: "URL 과 anon key 를 입력해 주세요." };
+      }
+      if (!sbReady()) {
+        disconnect("Supabase 라이브러리를 불러오지 못했어요 (오프라인).", true);
+        return { ok: false, message: "Supabase 라이브러리를 불러오지 못했어요. 네트워크를 확인해 주세요." };
+      }
+      sb = null;
+      var res = await enterRoom(state.roomCode);
+      if (res.locked) return { ok: true, message: "실시간 연결됨 · 잠긴 방이라 비밀번호가 필요해요." };
+      if (state.connection === "live") return { ok: true, message: "실시간 연결됐어요." };
+      return { ok: false, message: dbInfo.message || "실시간 연결에 실패했어요." };
+    },
     disconnect: disconnect,
     isLive: function () { return state.connection === "live"; },
-    inviteLink: function () {
+    inviteLink: function (code) {
       var base = location.origin + location.pathname;
-      return base + "?join=" + encodeURIComponent(state.roomCode);
+      return base + "?join=" + encodeURIComponent(code || state.roomCode);
     },
   };
+
+  function disconnect(message, offline) {
+    teardownRealtime();
+    if (offline) { state.db.enabled = false; saveSettings(); }
+    setConnection("local", message || "로컬 미리보기");
+    loadLocalRoom(state.roomCode);
+    updateRooms();
+    emit();
+  }
 
   window.HQ = API;
 })();

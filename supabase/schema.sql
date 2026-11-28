@@ -10,6 +10,11 @@
 -- * anon key 는 공개 페이지에 들어가는 키입니다. 아래 정책은 "누구나 읽고 쓰기"
 --   이므로 방 코드(room_code)는 구분용일 뿐 보안 경계가 아닙니다.
 --   민감한 개인정보는 적지 마세요. (가족·지인용 내부 메모 수준 권장)
+--
+-- * 방 비밀번호(office_rooms.pin_hash)는 화면 잠금용입니다. 페이지가 먼저
+--   게이트를 띄우고, 통과해야 그 방 데이터를 읽습니다. 다만 anon key 를 가진
+--   사람이 API 를 직접 호출하는 것까지 막지는 못합니다(진짜 보안이 필요하면
+--   Supabase Auth 로그인 + 사용자별 RLS 가 필요합니다).
 -- ============================================================
 
 create extension if not exists "pgcrypto";
@@ -75,6 +80,19 @@ create table if not exists public.office_limits (
   updated_at timestamptz not null default now()
 );
 
+-- ---------- 방(방 목록·잠금) ----------
+--   pin_hash = SHA-256(방코드 + ":" + 비밀번호) 의 hex 64자리.
+--   ⚠️ 이 파일은 공개 저장소에 올라갑니다. 비밀번호 평문은 절대 적지 마세요.
+--      실제 해시 값은 페이지의 🔒 게이트에서 처음 정할 때, 또는 ⚙️ 설정 >
+--      비밀번호 변경 으로만 이 테이블에 기록됩니다.
+create table if not exists public.office_rooms (
+  room_code  text primary key,
+  name       text not null default '',
+  is_locked  boolean not null default false,
+  pin_hash   text,
+  updated_at timestamptz not null default now()
+);
+
 -- ---------- 인덱스 ----------
 create index if not exists office_members_room_idx  on public.office_members (room_code);
 create index if not exists office_messages_room_idx on public.office_messages (room_code, channel, created_at);
@@ -82,24 +100,40 @@ create index if not exists office_tasks_room_idx    on public.office_tasks (room
 create index if not exists office_memos_room_idx    on public.office_memos (room_code);
 create index if not exists office_limits_room_idx   on public.office_limits (room_code);
 
+-- ---------- 방 목록 기본값 (비밀번호는 비워 둠 → 처음 열 때 게이트에서 설정) ----------
+insert into public.office_rooms (room_code, name, is_locked, pin_hash) values
+  ('gannali-office', '갠날이 오피스', false, null),
+  ('gannali-family', '갠날이 오피스 · 가정', true, null),
+  ('gannali-work',   '갠날이 오피스 · 업무', true, null)
+on conflict (room_code) do nothing;
+
 -- ---------- RLS: 공개 방 정책 ----------
 alter table public.office_members  enable row level security;
 alter table public.office_messages enable row level security;
 alter table public.office_tasks    enable row level security;
 alter table public.office_memos    enable row level security;
 alter table public.office_limits   enable row level security;
+alter table public.office_rooms    enable row level security;
 
 drop policy if exists office_members_all  on public.office_members;
 drop policy if exists office_messages_all on public.office_messages;
 drop policy if exists office_tasks_all    on public.office_tasks;
 drop policy if exists office_memos_all    on public.office_memos;
 drop policy if exists office_limits_all   on public.office_limits;
+drop policy if exists office_rooms_select on public.office_rooms;
+drop policy if exists office_rooms_insert on public.office_rooms;
+drop policy if exists office_rooms_update on public.office_rooms;
 
 create policy office_members_all  on public.office_members  for all to anon, authenticated using (true) with check (true);
 create policy office_messages_all on public.office_messages for all to anon, authenticated using (true) with check (true);
 create policy office_tasks_all    on public.office_tasks    for all to anon, authenticated using (true) with check (true);
 create policy office_memos_all    on public.office_memos    for all to anon, authenticated using (true) with check (true);
 create policy office_limits_all   on public.office_limits   for all to anon, authenticated using (true) with check (true);
+
+-- 방 잠금 정보는 누구나 읽되(게이트가 확인해야 함), 삭제는 막습니다.
+create policy office_rooms_select on public.office_rooms for select to anon, authenticated using (true);
+create policy office_rooms_insert on public.office_rooms for insert to anon, authenticated with check (true);
+create policy office_rooms_update on public.office_rooms for update to anon, authenticated using (true) with check (true);
 
 -- ---------- Realtime ----------
 -- 삭제(DELETE) 이벤트에도 이전 값이 실려 오도록
@@ -108,12 +142,13 @@ alter table public.office_messages replica identity full;
 alter table public.office_tasks    replica identity full;
 alter table public.office_memos    replica identity full;
 alter table public.office_limits   replica identity full;
+alter table public.office_rooms    replica identity full;
 
 do $$
 declare
   t text;
 begin
-  foreach t in array array['office_members', 'office_messages', 'office_tasks', 'office_memos', 'office_limits']
+  foreach t in array array['office_members', 'office_messages', 'office_tasks', 'office_memos', 'office_limits', 'office_rooms']
   loop
     begin
       execute format('alter publication supabase_realtime add table public.%I', t);

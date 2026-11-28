@@ -26,10 +26,15 @@
         <p class="brand-sub"><span class="dot dot-green" id="subDot"></span><span id="roomSubtitle">합동 운영 · 실시간 동기화</span></p>
       </div>
     </div>
-    <button class="conn-badge is-local" id="connBadge" type="button" title="실시간 DB 연결 설정">
-      <span class="dot" id="connDot"></span><span id="connText">로컬 미리보기</span>
-    </button>
+    <div class="header-right">
+      <button class="lock-btn" id="lockRoomBtn" type="button" title="이 방 잠그기" hidden>🔒</button>
+      <button class="conn-badge is-local" id="connBadge" type="button" title="실시간 DB 연결 설정">
+        <span class="dot" id="connDot"></span><span id="connText">로컬 미리보기</span>
+      </button>
+    </div>
   </header>
+
+  <nav class="room-switch" id="roomSwitch" aria-label="방 선택"></nav>
 
   <nav class="tabs" id="tabs" role="tablist" aria-label="비서실 메뉴">
     <button class="tab is-active" data-view="map" role="tab"><span class="tab-ico">🗺️</span><span>오피스 맵</span></button>
@@ -151,6 +156,26 @@
     <span>갠날이 오피스 · 퍼프리와 만드는 합동 비서실</span>
     <button class="link-btn" id="footSettings" type="button">⚙️ 실시간 DB 연결</button>
   </footer>
+</div>
+
+<div class="gate-root" id="gateRoot" hidden>
+  <div class="gate-card" role="dialog" aria-modal="true" aria-labelledby="gateTitle" aria-describedby="gateDesc">
+    <div class="gate-emoji" id="gateIcon" aria-hidden="true">🔒</div>
+    <h2 class="gate-title" id="gateTitle">잠긴 방이에요</h2>
+    <p class="gate-desc" id="gateDesc"></p>
+    <form class="gate-form" id="gateForm" autocomplete="off">
+      <label class="gate-label" for="gatePin" id="gatePinLabel">비밀번호</label>
+      <input class="gate-input" id="gatePin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="비밀번호를 입력하세요" />
+      <div id="gateConfirmWrap" hidden>
+        <label class="gate-label" for="gatePin2">비밀번호 확인</label>
+        <input class="gate-input" id="gatePin2" type="password" inputmode="numeric" autocomplete="new-password" placeholder="한 번 더 입력하세요" />
+      </div>
+      <p class="gate-err" id="gateErr" role="alert"></p>
+      <button class="gate-submit" id="gateSubmit" type="submit">🔓 열기</button>
+    </form>
+    <button class="gate-back" id="gateBack" type="button">🌐 공개 체험용으로 돌아가기</button>
+    <button class="gate-back subtle" id="gateReset" type="button" hidden>로컬 미리보기 잠금 초기화</button>
+  </div>
 </div>
 
 <div class="sheet-root" id="sheetRoot" hidden>

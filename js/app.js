@@ -116,10 +116,22 @@
    * 헤더 / 탭
    * ============================================================ */
   function renderHeader() {
-    $("#roomTitle").textContent = state.roomName || "갠날이 오피스";
+    var info = HQ.roomInfo(state.roomCode);
+    $("#roomTitle").textContent = "갠날이 오피스";
     $("#bannerRoom").textContent = state.roomName || "갠날이 오피스";
     $("#roomSubtitle").textContent = state.subtitle || "합동 운영 · 실시간 동기화";
-    document.title = (state.roomName || "갠날이 오피스") + " · 합동 비서실";
+    document.title = "갠날이 오피스 · " + info.label + " · 합동 비서실";
+
+    var lockBtn = $("#lockRoomBtn");
+    if (info.locked && info.unlocked) {
+      lockBtn.hidden = false;
+      lockBtn.title = info.label + " 방 잠그기";
+    } else {
+      lockBtn.hidden = true;
+    }
+
+    renderRoomSwitch();
+    renderGate();
 
     var badge = $("#connBadge");
     var text = $("#connText");
@@ -141,6 +153,119 @@
     $("#bannerCount").textContent = count;
     $("#onlineCount").textContent = HQ.onlineCount();
     $("#roomsOn").textContent = "3개 방 가동";
+  }
+
+  /* ---------- 방 전환 (상단 스위처) ---------- */
+  function renderRoomSwitch() {
+    var wrap = $("#roomSwitch");
+    if (!wrap) return;
+    var rooms = state.rooms || [];
+    var sig = rooms.map(function (r) {
+      return [r.code, r.label, r.icon, r.locked, r.unlocked, r.active].join(":");
+    }).join("|");
+    if (wrap.dataset.sig === sig) return;
+    wrap.dataset.sig = sig;
+    clear(wrap);
+
+    rooms.forEach(function (r) {
+      var b = el("button", "room-tab" + (r.active ? " is-active" : "") +
+        (r.unlocked ? " is-open" : "") + (r.locked && !r.unlocked ? " is-locked" : ""));
+      b.type = "button";
+      b.dataset.room = r.code;
+      b.setAttribute("aria-pressed", r.active ? "true" : "false");
+      b.appendChild(el("span", "rt-ico", r.icon));
+      b.appendChild(el("span", "rt-label", r.label));
+      if (r.locked) b.appendChild(el("span", "rt-lock", r.unlocked ? "🔓" : "🔒"));
+      b.title = r.name + (r.locked ? (r.unlocked ? " · 이 탭에서 열림" : " · 비밀번호 필요") : " · 공개");
+      b.addEventListener("click", function () { selectRoom(r.code); });
+      wrap.appendChild(b);
+    });
+  }
+
+  function selectRoom(code) {
+    if (code === state.roomCode && state.dataLoaded && !state.gateRoom) return;
+    HQ.enterRoom(code);
+  }
+
+  /* ---------- 잠금 게이트 ---------- */
+  var gateSig = "";
+
+  function renderGate() {
+    var root = $("#gateRoot");
+    if (!root) return;
+    var code = state.gateRoom;
+    if (!code) {
+      if (!root.hidden) root.hidden = true;
+      gateSig = "";
+      document.body.classList.remove("is-gated");
+      return;
+    }
+    var info = HQ.roomInfo(code);
+    var setup = !info.hasPin;
+    var sig = [code, setup ? "setup" : "unlock", info.source].join("|");
+    document.body.classList.add("is-gated");
+    root.hidden = false;
+    if (gateSig === sig) return;   // 입력 중 재렌더로 값이 지워지지 않게
+    gateSig = sig;
+
+    $("#gateIcon").textContent = info.icon || "🔒";
+    $("#gateTitle").textContent = setup ? info.label + " 방을 처음 엽니다" : info.label + " 방은 잠겨 있어요";
+    $("#gateDesc").textContent = setup
+      ? (info.source === "local"
+        ? "로컬 미리보기 모드예요. 이 브라우저에만 적용되는 비밀번호를 지금 정해 주세요. (실시간 DB에 연결하면 모두에게 적용됩니다)"
+        : "이 방에는 아직 비밀번호가 없어요. 지금 정하는 비밀번호로 이 방이 잠깁니다.")
+      : "비밀번호를 넣으면 이 탭에서만 열려요. 탭을 닫으면 다시 잠깁니다.";
+    $("#gatePinLabel").textContent = setup ? "새 비밀번호 (4자리 이상)" : "비밀번호";
+    $("#gatePin").placeholder = setup ? "새 비밀번호" : "비밀번호를 입력하세요";
+    $("#gateConfirmWrap").hidden = !setup;
+    $("#gatePin2").value = "";
+    $("#gateSubmit").textContent = setup ? "🔐 정하고 열기" : "🔓 열기";
+    $("#gateErr").textContent = "";
+    $("#gateReset").hidden = !(info.source === "local");
+
+    var pin = $("#gatePin");
+    if (!pin.value) setTimeout(function () { try { pin.focus(); } catch (e) {} }, 60);
+  }
+
+  async function submitGate(e) {
+    if (e) e.preventDefault();
+    var code = state.gateRoom;
+    if (!code) return;
+    var info = HQ.roomInfo(code);
+    var pin = $("#gatePin").value;
+    var err = $("#gateErr");
+    var btn = $("#gateSubmit");
+    err.textContent = "";
+    if (!pin) { err.textContent = "비밀번호를 입력해 주세요."; $("#gatePin").focus(); return; }
+
+    var setup = !info.hasPin;
+    if (setup) {
+      if (pin.length < 4) { err.textContent = "4자리 이상으로 정해 주세요."; return; }
+      if (pin !== $("#gatePin2").value) { err.textContent = "두 번 입력한 비밀번호가 달라요."; return; }
+    }
+
+    btn.disabled = true;
+    var res;
+    try {
+      res = setup ? await HQ.setRoomPin(code, pin) : await HQ.unlockRoom(code, pin);
+      if (res && !res.ok) {
+        btn.disabled = false;
+        err.textContent = res.message || "열지 못했어요.";
+        $("#gatePin").select();
+        return;
+      }
+      var opened = await HQ.enterRoom(code);
+      btn.disabled = false;
+      if (opened && opened.ok) {
+        $("#gatePin").value = "";
+        $("#gatePin2").value = "";
+        toast(info.label + " 방을 열었어요");
+        if (pendingJoin) { pendingJoin = false; openInviteSheet(null); }
+      }
+    } catch (ex) {
+      btn.disabled = false;
+      err.textContent = "열지 못했어요: " + (ex && ex.message ? ex.message : ex);
+    }
   }
 
   function setView(view) {
@@ -1025,6 +1150,84 @@
       return f;
     }
 
+    /* ───── 방 / 잠금 ───── */
+    var info = HQ.roomInfo(state.roomCode);
+    var roomBox = el("div", "set-room");
+    var rTop = el("div", "set-room-top");
+    rTop.appendChild(el("span", "set-room-ico", info.icon));
+    var rText = el("div", "set-room-box");
+    rText.appendChild(el("div", "set-room-name", info.label + " · " + info.name));
+    rText.appendChild(el("div", "set-room-code", "room_code: " + state.roomCode));
+    rTop.appendChild(rText);
+    rTop.appendChild(el("span", "set-chip" + (!info.locked ? "" : (info.unlocked ? " open" : " locked")),
+      !info.locked ? "공개" : (info.unlocked ? "열림" : "잠김")));
+    roomBox.appendChild(rTop);
+    frag.appendChild(roomBox);
+
+    if (!info.locked) {
+      frag.appendChild(el("p", "hint", "공개 체험용 방은 링크를 받은 누구나 들어와요. 가정·업무 방은 비밀번호로 잠겨 있습니다."));
+    } else if (!info.unlocked) {
+      frag.appendChild(el("p", "hint", "이 방은 아직 잠겨 있어요. 위쪽 방 선택에서 비밀번호를 넣어 열 수 있습니다."));
+    } else {
+      var oldIn = el("input");
+      oldIn.type = "password"; oldIn.setAttribute("inputmode", "numeric");
+      oldIn.placeholder = "지금 비밀번호"; oldIn.autocomplete = "current-password";
+      frag.appendChild(field("비밀번호 변경 — 지금 비밀번호", oldIn));
+
+      var newIn = el("input");
+      newIn.type = "password"; newIn.setAttribute("inputmode", "numeric");
+      newIn.placeholder = "새 비밀번호 (4자리 이상)"; newIn.autocomplete = "new-password";
+      frag.appendChild(field("새 비밀번호", newIn));
+
+      var new2In = el("input");
+      new2In.type = "password"; new2In.setAttribute("inputmode", "numeric");
+      new2In.placeholder = "새 비밀번호 한 번 더"; new2In.autocomplete = "new-password";
+      frag.appendChild(field("새 비밀번호 확인", new2In));
+
+      var pinActions = el("div", "sheet-actions");
+      var changeBtn = el("button", "btn-primary", "🔑 비밀번호 변경");
+      changeBtn.type = "button";
+      changeBtn.addEventListener("click", async function () {
+        if (newIn.value.length < 4) { toast("새 비밀번호는 4자리 이상으로 정해 주세요"); newIn.focus(); return; }
+        if (newIn.value !== new2In.value) { toast("새 비밀번호 두 번 입력이 달라요"); new2In.focus(); return; }
+        changeBtn.disabled = true;
+        var res = await HQ.changeRoomPin(state.roomCode, oldIn.value, newIn.value);
+        changeBtn.disabled = false;
+        if (res && res.ok) {
+          oldIn.value = newIn.value = new2In.value = "";
+          toast("비밀번호를 바꿨어요" + (res.source === "local" ? " (이 브라우저에만 저장)" : ""));
+        } else {
+          toast((res && res.message) || "비밀번호를 바꾸지 못했어요");
+        }
+      });
+      var lockNow = el("button", "btn-ghost", "🔒 지금 잠그기");
+      lockNow.type = "button";
+      lockNow.addEventListener("click", function () {
+        closeSheet();
+        HQ.lockRoom(state.roomCode);
+        toast("방을 잠갔어요");
+      });
+      pinActions.appendChild(changeBtn);
+      pinActions.appendChild(lockNow);
+      frag.appendChild(pinActions);
+
+      if (info.source === "local") {
+        var resetBtn = el("button", "btn-ghost", "로컬 미리보기 잠금 초기화");
+        resetBtn.type = "button";
+        resetBtn.style.marginTop = "8px";
+        resetBtn.addEventListener("click", function () {
+          if (!confirm("이 브라우저에만 저장된 방 잠금을 지울까요? (실시간 DB의 비밀번호는 그대로예요)")) return;
+          HQ.resetLocalLock(state.roomCode);
+          toast("로컬 잠금을 지웠어요");
+          closeSheet();
+        });
+        frag.appendChild(resetBtn);
+      }
+      frag.appendChild(el("p", "hint", "비밀번호는 SHA-256 해시로만 저장돼요. 저장소에도, 이 화면에도 평문은 남지 않습니다."));
+    }
+
+    frag.appendChild(el("hr", "sep"));
+
     var nameIn = el("input");
     nameIn.type = "text"; nameIn.maxLength = 30; nameIn.value = state.roomName || "";
     frag.appendChild(field("비서실 이름", nameIn));
@@ -1068,10 +1271,6 @@
     keyIn.type = "text"; keyIn.placeholder = "eyJhbGciOi... (anon public key)"; keyIn.value = state.db.key || "";
     frag.appendChild(field("Anon key", keyIn));
 
-    var codeIn = el("input");
-    codeIn.type = "text"; codeIn.value = state.roomCode || "gannali-office";
-    frag.appendChild(field("방 코드 (room_code)", codeIn, "같은 방 코드를 쓰는 사람끼리만 데이터가 보여요."));
-
     var status = el("div", "notice" + (state.connection === "live" ? " ok" : ""));
     status.textContent = state.connection === "live"
       ? "🟢 실시간 연결됨 · " + state.roomCode
@@ -1084,7 +1283,7 @@
     connectBtn.addEventListener("click", async function () {
       connectBtn.disabled = true;
       connectBtn.textContent = "연결 중…";
-      var res = await HQ.connect({ url: urlIn.value, key: keyIn.value, roomCode: codeIn.value });
+      var res = await HQ.connect({ url: urlIn.value, key: keyIn.value });
       connectBtn.disabled = false;
       connectBtn.textContent = "연결하기";
       status.textContent = (res.ok ? "🟢 " : "🟡 ") + res.message;
@@ -1105,7 +1304,7 @@
     frag.appendChild(dbActions);
 
     var invite = el("div", "sheet-actions");
-    var copyBtn = el("button", "btn-ghost", "🔗 초대 링크 복사");
+    var copyBtn = el("button", "btn-ghost", "🔗 이 방 초대 링크 복사");
     copyBtn.type = "button";
     copyBtn.addEventListener("click", function () {
       var link = HQ.inviteLink();
@@ -1122,7 +1321,7 @@
     invite.appendChild(schemaBtn);
     frag.appendChild(invite);
 
-    frag.appendChild(el("p", "hint", "처음 연결할 때는 supabase/schema.sql 을 Supabase SQL Editor 에서 한 번 실행해 주세요. 자세한 순서는 README.md 에 있어요."));
+    frag.appendChild(el("p", "hint", "초대 링크는 지금 열려 있는 방(" + HQ.roomInfo(state.roomCode).label + ")으로 연결됩니다. 잠긴 방 링크는 비밀번호를 넣어야 열려요."));
 
     openSheet("⚙️ 설정", frag);
   }
@@ -1139,20 +1338,26 @@
   }
 
   /* ============================================================
-   * 초대 링크로 합류 (?join=)
+   * 초대 / 방 링크 (?join= , ?room=)
    * ============================================================ */
-  function handleJoinLink() {
+  var pendingJoin = false;
+
+  async function handleJoinLink() {
     var params = new URLSearchParams(location.search);
-    if (!params.has("join")) return false;
-    var code = params.get("join");
-    if (code && code !== state.roomCode) {
-      HQ.setSettings({ roomCode: code });
-    }
-    openInviteSheet(null);
+    var join = params.get("join");
+    var room = params.get("room");
+    if (!join && !room) return false;
+    var code = join || room;
     try {
       var clean = location.origin + location.pathname;
       history.replaceState({}, "", clean);
     } catch (e) {}
+    pendingJoin = !!join;
+    var res = await HQ.enterRoom(code);
+    if (join && res && res.ok) {
+      openInviteSheet(null);
+      pendingJoin = false;
+    }
     return true;
   }
 
@@ -1176,6 +1381,25 @@
     $("#settingsBtn").addEventListener("click", openSettings);
     $("#footSettings").addEventListener("click", openSettings);
     $("#connBadge").addEventListener("click", openSettings);
+    $("#lockRoomBtn").addEventListener("click", async function () {
+      if (!confirm("이 방을 잠글까요?\n\n이 탭에서 닫히고 공개 체험용 방으로 돌아갑니다.")) return;
+      await HQ.lockRoom(state.roomCode);
+      toast("방을 잠갔어요");
+    });
+    $("#gateForm").addEventListener("submit", submitGate);
+    $("#gateBack").addEventListener("click", function () {
+      pendingJoin = false;
+      HQ.enterRoom(HQ.DEFAULT_ROOM);
+    });
+    $("#gateReset").addEventListener("click", function () {
+      var code = state.gateRoom;
+      if (!code) return;
+      if (!confirm("이 브라우저에만 저장된 방 잠금을 지울까요?\n\n실시간 DB의 비밀번호는 그대로 둡니다.")) return;
+      HQ.resetLocalLock(code);
+      gateSig = "";
+      renderGate();
+      toast("로컬 잠금을 지웠어요");
+    });
     $("#inviteBtn").addEventListener("click", function () { openInviteSheet(null); });
     $("#limitAddBtn").addEventListener("click", openLimitSheet);
 
@@ -1203,7 +1427,7 @@
     HQ.init();
     setView("map");
     setTimeout(function () { scrollChat(true); }, 100);
-    if (handleJoinLink()) { /* 초대 링크로 들어옴 */ }
+    handleJoinLink();
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
