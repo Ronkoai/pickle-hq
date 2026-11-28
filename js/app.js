@@ -143,6 +143,10 @@
     } else if (state.connection === "connecting") {
       badge.classList.add("is-local");
       text.textContent = "🟡 연결 중…";
+    } else if (state.connection === "gated") {
+      badge.classList.add("is-local");
+      text.textContent = "🔒 잠긴 방";
+      badge.title = "비밀번호를 넣으면 이 방이 열립니다";
     } else {
       badge.classList.add("is-local");
       text.textContent = "🟡 로컬 미리보기";
@@ -198,12 +202,16 @@
       if (!root.hidden) root.hidden = true;
       gateSig = "";
       document.body.classList.remove("is-gated");
+      var appEl = $("#app");
+      if (appEl) { appEl.removeAttribute("aria-hidden"); appEl.removeAttribute("inert"); }
       return;
     }
     var info = HQ.roomInfo(code);
     var setup = !info.hasPin;
     var sig = [code, setup ? "setup" : "unlock", info.source].join("|");
     document.body.classList.add("is-gated");
+    var appNode = $("#app");
+    if (appNode) { appNode.setAttribute("aria-hidden", "true"); appNode.setAttribute("inert", ""); }
     root.hidden = false;
     if (gateSig === sig) return;   // 입력 중 재렌더로 값이 지워지지 않게
     gateSig = sig;

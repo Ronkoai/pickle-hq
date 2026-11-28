@@ -639,6 +639,7 @@
     if (seq !== enterSeq) return { ok: false, stale: true };
     if (lock.is_locked && !isUnlocked(code)) {
       state.gateRoom = code;
+      setConnection("gated", "잠긴 방이라 비밀번호가 필요해요");
       emit();
       return { ok: false, locked: true, room: code };
     }
