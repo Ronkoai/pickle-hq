@@ -14,11 +14,11 @@
 <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png?v=12" />
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css" />
-<link rel="stylesheet" href="css/style.css?v=11" />
+<link rel="stylesheet" href="css/style.css?v=13" />
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
-<script src="js/config.js?v=11" defer></script>
-<script src="js/store.js?v=11" defer></script>
-<script src="js/app.js?v=11" defer></script>
+<script src="js/config.js?v=13" defer></script>
+<script src="js/store.js?v=13" defer></script>
+<script src="js/app.js?v=13" defer></script>
 </head>
 <body>
 <div class="app" id="app">
@@ -43,6 +43,7 @@
 
   <nav class="tabs" id="tabs" role="tablist" aria-label="비서실 메뉴">
     <button class="tab is-active" data-view="map" role="tab"><span class="tab-ico">🗺️</span><span>오피스 맵</span></button>
+    <button class="tab" data-view="work" role="tab" id="tabWork" hidden><span class="tab-ico">🎬</span><span>오케스트레이션</span></button>
     <button class="tab" data-view="chat" role="tab"><span class="tab-ico">💬</span><span>회의실</span></button>
     <button class="tab" data-view="tasks" role="tab"><span class="tab-ico">📋</span><span>작업실</span></button>
     <button class="tab" data-view="members" role="tab"><span class="tab-ico">📊</span><span>비서현황</span></button>
@@ -82,6 +83,15 @@
       </div>
 
       <div class="room-strip" id="roomStrip"></div>
+    </section>
+
+    <!-- 오케스트레이션 (업무용 방 전용) -->
+    <section class="view" data-view="work" aria-label="오케스트레이션">
+      <div class="panel-head">
+        <h2 class="panel-title">🎬 업무 오케스트레이션</h2>
+        <p class="panel-desc">발제 → 토론·기획 → 기획 검증 → 제작·편집 → 시안 검수 → 업로드. 에이전트가 어느 구역에서 무엇을 했는지 한 줄기로 봅니다.</p>
+      </div>
+      <div id="workRoot"></div>
     </section>
 
     <!-- 회의실 -->

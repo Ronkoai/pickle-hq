@@ -13,7 +13,12 @@
   var LS_DATA_LEGACY = "pickle-hq:data:v1";     // 예전 단일 방 저장분 (gannali-office 로 이어받음)
   var LS_ROOMS = "pickle-hq:rooms:v1";          // 로컬 모드 방 잠금 정보 (pin_hash 만)
   var SS_UNLOCKED = "pickle-hq:unlocked:v1";    // 이 탭에서 연 잠금 방 (탭 닫으면 자동 잠금)
-  var TABLES = ["members", "messages", "tasks", "memos", "limits"];
+  var TABLES = ["members", "messages", "tasks", "memos", "limits", "workflows", "workflowlogs"];
+  /* 오케스트레이션 테이블은 나중에 추가됐다 — 아직 없는 프로젝트에서도 방 전체가
+     로컬 미리보기로 떨어지지 않게 따로 다룬다. */
+  var TABLE_NAME = { workflows: "office_workflows", workflowlogs: "office_workflow_logs" };
+  var OPTIONAL_TABLES = ["workflows", "workflowlogs"];
+  function tableName(t) { return TABLE_NAME[t] || ("office_" + t); }
   var DEFAULT_ROOM = CFG.roomCode || "gannali-office";
 
   var ROOM_FALLBACK = [
@@ -273,6 +278,8 @@
     tasks: [],
     memos: [],
     limits: [],
+    workflows: [],
+    workflowlogs: [],
   };
 
   var state = JSON.parse(JSON.stringify(defaults));
@@ -398,6 +405,8 @@
     state.tasks = [];
     state.memos = [];
     state.limits = [];
+    state.workflows = [];
+    state.workflowlogs = [];
   }
 
   function loadLocalRoom(code) {
@@ -411,6 +420,8 @@
       state.tasks = defaultTasks(code);
       state.memos = defaultMemos();
       state.limits = defaultLimits(code);
+      state.workflows = [];
+      state.workflowlogs = [];
     }
     sortMembers();
     ensureMe();
@@ -568,15 +579,23 @@
     var probe = await c.from("office_members").select("id").eq("room_code", state.roomCode).limit(1);
     if (probe.error) throw probe.error;
 
-    var ORDER_COL = { members: "sort", messages: "created_at", tasks: "created_at", memos: "created_at", limits: "updated_at" };
+    var ORDER_COL = { members: "sort", messages: "created_at", tasks: "created_at", memos: "created_at", limits: "updated_at", workflows: "updated_at", workflowlogs: "created_at" };
     var results = await Promise.all(TABLES.map(function (t) {
-      return c.from("office_" + t).select("*").eq("room_code", state.roomCode).order(ORDER_COL[t] || "created_at", { ascending: true });
+      return c.from(tableName(t)).select("*").eq("room_code", state.roomCode).order(ORDER_COL[t] || "created_at", { ascending: true });
     }));
-    for (var i = 0; i < results.length; i++) {
-      if (results[i].error) throw results[i].error;
-    }
+    var optionalMissing = {};
     var loaded = {};
-    TABLES.forEach(function (t, idx) { loaded[t] = results[idx].data || []; });
+    for (var i = 0; i < TABLES.length; i++) {
+      if (results[i].error) {
+        if (OPTIONAL_TABLES.indexOf(TABLES[i]) >= 0) {
+          optionalMissing[TABLES[i]] = true;
+          loaded[TABLES[i]] = [];
+          continue;
+        }
+        throw results[i].error;
+      }
+      loaded[TABLES[i]] = results[i].data || [];
+    }
     if (guard && !guard()) return;
 
     // 이 방을 처음 연 경우 기본 멤버·예시를 심는다
@@ -714,7 +733,7 @@
     var ch = c.channel("hq:" + roomCode);
     TABLES.forEach(function (t) {
       ch = ch.on("postgres_changes", {
-        event: "*", schema: "public", table: "office_" + t,
+        event: "*", schema: "public", table: tableName(t),
         filter: "room_code=eq." + roomCode,
       }, function (payload) {
         if (state.roomCode !== roomCode) return;
@@ -758,8 +777,8 @@
   function dbWrite(table, row, mode) {
     if (state.connection !== "live" || !sb) return Promise.resolve({ ok: true, local: true });
     var q;
-    if (mode === "delete") q = sb.from("office_" + table).delete().eq("id", row.id).eq("room_code", state.roomCode);
-    else q = sb.from("office_" + table).upsert(withRoom(row));
+    if (mode === "delete") q = sb.from(tableName(table)).delete().eq("id", row.id).eq("room_code", state.roomCode);
+    else q = sb.from(tableName(table)).upsert(withRoom(row));
     return q.then(function (res) {
       if (res.error) {
         console.error("[hq] write failed", table, res.error);
@@ -768,6 +787,23 @@
       }
       return { ok: true };
     });
+  }
+
+  /* ============================================================
+   * 오케스트레이션 (office_workflows · office_workflow_logs)
+   * ============================================================ */
+  var STAGE_STATUS = {
+    plan_review: "waiting_approval",
+    final_review: "waiting_approval",
+    published: "completed",
+  };
+  function stageStatus(stage) { return STAGE_STATUS[stage] || "active"; }
+  function findWorkflow(id) {
+    return state.workflows.find(function (w) { return w.id === id; }) || null;
+  }
+  function actorName(byName) {
+    var m = memberById(state.me);
+    return String(byName || (m && m.name) || "참여자").slice(0, 40);
   }
 
   /* ============================================================
@@ -1014,6 +1050,135 @@
       state.limits = state.limits.filter(function (x) { return x.id !== id; });
       emit(); saveData();
       if (l) dbWrite("limits", l, "delete");
+    },
+
+    /* 오케스트레이션 */
+    workflowList: function () {
+      return state.workflows.slice().sort(function (a, b) {
+        return String(b.updated_at || b.created_at).localeCompare(String(a.updated_at || a.created_at));
+      });
+    },
+    workflowById: function (id) { return findWorkflow(id); },
+    logsOf: function (id) {
+      return state.workflowlogs
+        .filter(function (l) { return l.workflow_id === id; })
+        .sort(function (a, b) { return String(a.created_at).localeCompare(String(b.created_at)); });
+    },
+    addWorkflow: function (doc) {
+      doc = doc || {};
+      var title = String(doc.title || "").trim();
+      if (!title) return null;
+      var stage = doc.stage || "proposal";
+      var wf = {
+        id: uid(), room_code: state.roomCode,
+        title: title.slice(0, 140),
+        topic_type: doc.topic_type || "sns_carousel",
+        stage: stage, status: stageStatus(stage),
+        brief: String(doc.brief || "").slice(0, 2000),
+        plan_doc: doc.plan_doc || null,
+        deliverables: doc.deliverables || null,
+        commander_summary: String(doc.commander_summary || "").slice(0, 1000),
+        approved_plan_by: "", approved_final_by: "",
+        created_at: nowISO(), updated_at: nowISO(),
+      };
+      state.workflows.push(wf);
+      emit(); saveData(); dbWrite("workflows", wf);
+      API.addWorkflowLog({
+        workflow_id: wf.id, zone: "command", stage: wf.stage,
+        agent_name: "퍼프리", agent_role: "지휘자",
+        message: "새 안건을 띄웠어요 — " + wf.title,
+      });
+      return wf;
+    },
+    updateWorkflow: function (id, patch) {
+      var wf = findWorkflow(id);
+      if (!wf) return null;
+      Object.assign(wf, patch || {});
+      wf.updated_at = nowISO();
+      emit(); saveData(); dbWrite("workflows", wf);
+      return wf;
+    },
+    setWorkflowStage: function (id, stage, note) {
+      var wf = findWorkflow(id);
+      if (!wf) return null;
+      wf.stage = stage;
+      wf.status = stageStatus(stage);
+      wf.updated_at = nowISO();
+      emit(); saveData(); dbWrite("workflows", wf);
+      API.addWorkflowLog({
+        workflow_id: id, zone: "command", stage: stage,
+        agent_name: "퍼프리", agent_role: "지휘자",
+        message: "단계를 옮겼어요 → " + (note || stage),
+      });
+      return wf;
+    },
+    approvePlan: function (id, byName) {
+      var wf = findWorkflow(id);
+      if (!wf) return null;
+      var who = actorName(byName);
+      wf.stage = "production";
+      wf.status = "active";
+      wf.approved_plan_by = who;
+      wf.updated_at = nowISO();
+      emit(); saveData(); dbWrite("workflows", wf);
+      API.addWorkflowLog({
+        workflow_id: id, zone: "command", stage: "production",
+        agent_name: "퍼프리", agent_role: "지휘자",
+        message: "✅ 기획안 승인 — " + who + " 님 승인으로 4단계 제작·편집에 들어갑니다.",
+      });
+      API.sendMessage("command", "✅ [기획 승인] " + wf.title + " — " + who + " 님 승인", state.me);
+      return wf;
+    },
+    approveFinal: function (id, byName) {
+      var wf = findWorkflow(id);
+      if (!wf) return null;
+      var who = actorName(byName);
+      wf.stage = "published";
+      wf.status = "completed";
+      wf.approved_final_by = who;
+      wf.updated_at = nowISO();
+      emit(); saveData(); dbWrite("workflows", wf);
+      API.addWorkflowLog({
+        workflow_id: id, zone: "command", stage: "published",
+        agent_name: "퍼프리", agent_role: "지휘자",
+        message: "🚀 최종 업로드 승인 — " + who + " 님 승인으로 업로드 단계가 완료됐습니다.",
+      });
+      API.sendMessage("command", "🚀 [업로드 승인] " + wf.title + " — " + who + " 님 승인", state.me);
+      return wf;
+    },
+    requestWorkflowRevision: function (id, kind, feedback, byName) {
+      var wf = findWorkflow(id);
+      if (!wf) return null;
+      var who = actorName(byName);
+      var text = String(feedback || "").trim();
+      var label = kind === "final" ? "시안" : "기획안";
+      wf.status = "revision_requested";
+      wf.updated_at = nowISO();
+      emit(); saveData(); dbWrite("workflows", wf);
+      API.addWorkflowLog({
+        workflow_id: id, zone: "command", stage: wf.stage,
+        agent_name: who, agent_role: "참여자",
+        message: "✏️ " + label + " 수정 요청: " + (text || "(내용 없음)"),
+      });
+      API.sendMessage("command", "✏️ [" + label + " 수정 요청] " + wf.title + "\n" + (text || ""), state.me);
+      return wf;
+    },
+    addWorkflowLog: function (row) {
+      row = row || {};
+      var message = String(row.message || "").trim();
+      if (!row.workflow_id || !message) return null;
+      var item = {
+        id: row.id || uid(), workflow_id: row.workflow_id, room_code: state.roomCode,
+        stage: row.stage || "", zone: row.zone || "meeting",
+        agent_name: (row.agent_name || "게스트").slice(0, 40),
+        agent_role: row.agent_role || "참여자",
+        message: message.slice(0, 1200),
+        artifact_url: row.artifact_url || "",
+        created_at: nowISO(),
+      };
+      state.workflowlogs.push(item);
+      emit(); saveData(); dbWrite("workflowlogs", item);
+      return item;
     },
 
     /* DB */

@@ -157,6 +157,30 @@
     $("#bannerCount").textContent = count;
     $("#onlineCount").textContent = HQ.onlineCount();
     $("#roomsOn").textContent = "3개 방 가동";
+
+    renderWorkTab();
+  }
+
+  /* ---------- 오케스트레이션 탭 (업무용 방 전용) ---------- */
+  var lastRenderedRoom = null;
+
+  function renderWorkTab() {
+    var tab = $("#tabWork");
+    var tabs = $("#tabs");
+    if (!tab || !tabs) return;
+    var on = state.roomCode === WORK_ROOM;
+    tab.hidden = !on;
+    tabs.classList.toggle("is-wide", on);
+
+    if (lastRenderedRoom !== state.roomCode) {
+      lastRenderedRoom = state.roomCode;
+      if (on) {
+        // 업무용 방은 오케스트레이션이 기본 화면 — 들어오자마자 전체 흐름이 보인다
+        if (currentView === "map" && !state.gateRoom) setView("work");
+      } else if (currentView === "work") {
+        setView("map");
+      }
+    }
   }
 
   /* ---------- 방 전환 (상단 스위처) ---------- */
@@ -291,6 +315,7 @@
 
   function renderView(view) {
     if (view === "map") renderMap();
+    else if (view === "work") renderWork();
     else if (view === "chat") renderChat();
     else if (view === "tasks") renderTasks();
     else if (view === "members") renderMembers();
@@ -1125,6 +1150,774 @@
     HQ.addMemo(body, memoColor, false);
     ta.value = "";
     toast("메모를 붙였어요 📝");
+  }
+
+  /* ============================================================
+   * 오케스트레이션 (업무용 방 전용)
+   *   발제 → 토론·기획 → 기획 검증 → 제작·편집 → 시안 검수 → 업로드 완료
+   * ============================================================ */
+  var WORK_ROOM = "gannali-work";
+  var WORK_STEPS = [
+    { id: "proposal",     no: 1, label: "발제",       hint: "안건을 올리고 목표·타깃·제약을 적습니다." },
+    { id: "discussion",   no: 2, label: "토론·기획",  hint: "라운지·회의실에서 역할별 의견을 모으고 기획안을 만듭니다." },
+    { id: "plan_review",  no: 3, label: "기획 검증",  hint: "지휘자 기획안을 참여자가 승인하거나 수정을 요청합니다." },
+    { id: "production",   no: 4, label: "제작·편집",  hint: "작업실에서 컷 이미지·카피·편집을 만듭니다." },
+    { id: "final_review", no: 5, label: "시안 검수",  hint: "최종 시안을 확인하고 업로드를 승인합니다." },
+    { id: "published",    no: 6, label: "업로드 완료", hint: "채널에 올리고 링크와 성과를 회수합니다." }
+  ];
+  var WORK_ZONES = [
+    { id: "lounge",  name: "라운지", icon: "☕" },
+    { id: "meeting", name: "회의실", icon: "🏛️" },
+    { id: "studio",  name: "작업실", icon: "🎬" },
+    { id: "command", name: "지휘실", icon: "🎯" }
+  ];
+  var WORK_ROLES = ["지휘자", "리서치", "카피라이터", "팩트체커", "디자이너", "참여자"];
+  var WORK_AGENTS = [
+    { name: "퍼프리", role: "지휘자" },
+    { name: "Hermes", role: "리서치" },
+    { name: "Orca", role: "카피라이터" },
+    { name: "Codex", role: "디자이너" },
+    { name: "T3", role: "디자이너" },
+    { name: "용재", role: "참여자" }
+  ];
+  var WORK_TOPICS = [
+    { id: "sns_carousel", name: "SNS 캐러셀", icon: "🎠" },
+    { id: "shorts", name: "숏폼 영상", icon: "🎞️" },
+    { id: "blog", name: "블로그·원고", icon: "📝" },
+    { id: "product_detail", name: "상세페이지", icon: "🛍️" },
+    { id: "etc", name: "기타 업무", icon: "📌" }
+  ];
+
+  var workSel = null;          // 선택한 안건 id
+  var workZone = "all";        // 타임라인 구역 필터
+  var workRevise = "";         // 열려 있는 수정 요청 입력창 (plan | final)
+  var workReviseDraft = "";
+  var workLogAgent = "퍼프리";
+  var workLogRole = "지휘자";
+  var workLogZone = "meeting";
+  var workLogDraft = "";
+  var workLogArtifact = "";
+  var workApiOpen = false;
+
+  function stepIndex(stage) {
+    for (var i = 0; i < WORK_STEPS.length; i++) if (WORK_STEPS[i].id === stage) return i;
+    return 0;
+  }
+  function stepLabel(stage) {
+    var i = stepIndex(stage);
+    return (i + 1) + ". " + WORK_STEPS[i].label;
+  }
+  function zoneOf(id) {
+    for (var i = 0; i < WORK_ZONES.length; i++) if (WORK_ZONES[i].id === id) return WORK_ZONES[i];
+    return { id: id, name: id || "기타", icon: "📌" };
+  }
+  function topicOf(id) {
+    for (var i = 0; i < WORK_TOPICS.length; i++) if (WORK_TOPICS[i].id === id) return WORK_TOPICS[i];
+    return { id: id, name: id || "안건", icon: "📌" };
+  }
+  function statusMeta(s) {
+    if (s === "waiting_approval") return { cls: "wait", label: "⏳ 승인 대기" };
+    if (s === "revision_requested") return { cls: "rev", label: "✏️ 수정 요청" };
+    if (s === "completed") return { cls: "done", label: "✅ 완료" };
+    return { cls: "live", label: "🟢 진행 중" };
+  }
+  function actorLabel() {
+    var m = HQ.memberById(state.me);
+    return m ? m.name : "대장님";
+  }
+  function safeUrl(u) {
+    u = String(u || "").trim();
+    return /^https?:\/\//i.test(u) ? u : "";
+  }
+  function presetOf(name) {
+    var n = String(name || "").trim().toLowerCase();
+    for (var i = 0; i < WORK_AGENTS.length; i++) {
+      if (WORK_AGENTS[i].name.toLowerCase() === n) return WORK_AGENTS[i];
+    }
+    return null;
+  }
+  function kv(label, value) {
+    var row = el("div", "wf-kv");
+    row.appendChild(el("span", "wf-kv-l", label));
+    row.appendChild(el("span", "wf-kv-v", value));
+    return row;
+  }
+  function workPanel(title, icon) {
+    var s = el("section", "wf-panel");
+    s.appendChild(el("h4", "wf-panel-title", icon + " " + title));
+    return s;
+  }
+
+  function renderWork() {
+    var root = $("#workRoot");
+    if (!root) return;
+
+    var activeId = document.activeElement && document.activeElement.id ? document.activeElement.id : "";
+    var caret = null;
+    if (activeId) {
+      try {
+        var prev = document.getElementById(activeId);
+        if (prev && prev.selectionStart != null) caret = [prev.selectionStart, prev.selectionEnd];
+      } catch (e) {}
+    }
+
+    clear(root);
+    if (state.roomCode !== WORK_ROOM) {
+      root.appendChild(el("div", "wf-empty", "오케스트레이션 보드는 업무용 방에서 동작합니다."));
+      return;
+    }
+
+    var list = HQ.workflowList();
+    var wf = null;
+    if (list.length) {
+      for (var i = 0; i < list.length; i++) if (list[i].id === workSel) wf = list[i];
+      if (!wf) wf = list[0];
+      workSel = wf.id;
+    }
+
+    root.appendChild(buildWorkBar(list, wf));
+    if (!wf) {
+      root.appendChild(buildWorkEmpty());
+    } else {
+      root.appendChild(buildWorkflowCard(wf));
+      root.appendChild(buildTimeline(wf));
+      root.appendChild(buildApiPanel(wf));
+    }
+
+    if (activeId) {
+      try {
+        var next = document.getElementById(activeId);
+        if (next) {
+          next.focus();
+          if (caret) next.setSelectionRange(caret[0], caret[1]);
+        }
+      } catch (e) {}
+    }
+  }
+
+  function buildWorkBar(list, wf) {
+    var bar = el("div", "wf-bar");
+    var chips = el("div", "wf-chips");
+    if (!list.length) chips.appendChild(el("span", "hint", "아직 안건이 없어요."));
+    list.forEach(function (w) {
+      var sm = statusMeta(w.status);
+      var b = el("button", "wf-chip" + (wf && w.id === wf.id ? " is-on" : ""));
+      b.type = "button";
+      b.appendChild(el("span", "wf-chip-dot " + sm.cls));
+      b.appendChild(el("span", "wf-chip-title", w.title));
+      b.appendChild(el("span", "wf-chip-stage", stepLabel(w.stage)));
+      b.title = w.title + " · " + sm.label;
+      b.addEventListener("click", function () {
+        if (workSel === w.id) return;
+        workSel = w.id; workRevise = ""; workZone = "all";
+        renderWork();
+      });
+      chips.appendChild(b);
+    });
+    bar.appendChild(chips);
+    var add = el("button", "btn-ghost wf-new", "＋ 새 오케스트레이션 안건");
+    add.type = "button";
+    add.addEventListener("click", openWorkflowSheet);
+    bar.appendChild(add);
+    return bar;
+  }
+
+  function buildWorkEmpty() {
+    var box = el("div", "wf-empty-card");
+    box.appendChild(el("div", "wf-empty-ico", "🎬"));
+    box.appendChild(el("h3", "wf-empty-title", "첫 안건을 띄워 보세요"));
+    box.appendChild(el("p", "wf-empty-desc", "발제 → 토론·기획 → 기획 검증 → 제작·편집 → 시안 검수 → 업로드까지, 6단계 문을 지나며 에이전트가 일합니다. 승인 문은 참여자만 열 수 있어요."));
+    var b = el("button", "btn-primary", "＋ 새 오케스트레이션 안건");
+    b.type = "button";
+    b.addEventListener("click", openWorkflowSheet);
+    box.appendChild(b);
+    return box;
+  }
+
+  function buildWorkflowCard(wf) {
+    var card = el("article", "wf-card");
+    var head = el("header", "wf-card-head");
+    var sm = statusMeta(wf.status);
+    var tp = topicOf(wf.topic_type);
+
+    var tags = el("div", "wf-tags");
+    tags.appendChild(el("span", "wf-type", tp.icon + " " + tp.name));
+    tags.appendChild(el("span", "wf-status " + sm.cls, sm.label));
+    tags.appendChild(el("span", "wf-stage-tag", "현재 " + stepLabel(wf.stage)));
+    head.appendChild(tags);
+
+    head.appendChild(el("h3", "wf-title", wf.title));
+
+    var meta = el("div", "wf-meta");
+    meta.appendChild(el("span", "", "발제 " + timeLabel(wf.created_at)));
+    meta.appendChild(el("span", "", "최근 " + timeLabel(wf.updated_at || wf.created_at)));
+    meta.appendChild(el("span", "", "기획 승인 " + (wf.approved_plan_by || "—")));
+    meta.appendChild(el("span", "", "최종 승인 " + (wf.approved_final_by || "—")));
+    head.appendChild(meta);
+    card.appendChild(head);
+
+    card.appendChild(buildSteps(wf));
+
+    var gate = buildGate(wf);
+    if (gate) card.appendChild(gate);
+
+    var grid = el("div", "wf-grid");
+    grid.appendChild(buildBrief(wf));
+    grid.appendChild(buildSummary(wf));
+    card.appendChild(grid);
+
+    card.appendChild(buildPlanPanel(wf));
+    card.appendChild(buildDeliverables(wf));
+    return card;
+  }
+
+  function buildSteps(wf) {
+    var now = stepIndex(wf.stage);
+    var wrap = el("div", "wf-steps-wrap");
+    var pct = (now / (WORK_STEPS.length - 1)) * 100;
+    var track = el("div", "wf-progress");
+    var fill = el("div", "wf-progress-fill");
+    fill.style.width = pct + "%";
+    track.appendChild(fill);
+    wrap.appendChild(track);
+
+    var ol = el("ol", "wf-steps");
+    WORK_STEPS.forEach(function (s, i) {
+      var li = el("li", "wf-step" + (i < now ? " is-done" : i === now ? " is-now" : ""));
+      var b = el("button", "wf-step-btn");
+      b.type = "button";
+      b.title = s.no + ". " + s.label + " — " + s.hint;
+      b.appendChild(el("span", "wf-step-no", i < now ? "✓" : String(s.no)));
+      b.appendChild(el("span", "wf-step-label", s.label));
+      b.setAttribute("aria-current", i === now ? "step" : "false");
+      b.addEventListener("click", function () {
+        if (wf.stage === s.id) return;
+        if (!confirm("안건 단계를 옮길까요?\n\n" + stepLabel(wf.stage) + "  →  " + s.no + ". " + s.label)) return;
+        HQ.setWorkflowStage(wf.id, s.id, s.no + ". " + s.label);
+        toast(s.no + ". " + s.label + " 단계로 옮겼어요");
+      });
+      li.appendChild(b);
+      ol.appendChild(li);
+    });
+    wrap.appendChild(ol);
+    wrap.appendChild(el("p", "wf-step-hint", "🧭 " + WORK_STEPS[now].hint));
+    return wrap;
+  }
+
+  function buildGate(wf) {
+    var isPlan = wf.stage === "plan_review";
+    var isFinal = wf.stage === "final_review";
+    if (!isPlan && !isFinal) return null;
+    var kind = isFinal ? "final" : "plan";
+
+    var box = el("div", "wf-gate" + (isFinal ? " is-final" : ""));
+    var top = el("div", "wf-gate-top");
+    top.appendChild(el("span", "wf-gate-ico", isFinal ? "🚀" : "✅"));
+    var txt = el("div", "wf-gate-text");
+    txt.appendChild(el("div", "wf-gate-title", isFinal ? "5. 시안 검수 — 업로드 승인이 필요해요" : "3. 기획 검증 — 기획안 승인이 필요해요"));
+    txt.appendChild(el("div", "wf-gate-desc", isFinal
+      ? "시안을 확인한 뒤 승인하면 6. 업로드 완료로 넘어갑니다."
+      : "지휘자 기획안을 확인하세요. 승인하면 4. 제작·편집이 시작됩니다."));
+    top.appendChild(txt);
+    top.appendChild(el("span", "wf-gate-owner", "승인자 · " + actorLabel()));
+    box.appendChild(top);
+
+    if (wf.status === "revision_requested") {
+      box.appendChild(el("div", "wf-gate-note", "✏️ 수정 요청이 접수됐어요. 에이전트가 반영한 뒤 다시 승인을 요청합니다."));
+    }
+
+    var actions = el("div", "wf-gate-actions");
+    var approve = el("button", "btn-approve", isFinal ? "🚀 최종 업로드 승인" : "✅ 기획안 승인");
+    approve.type = "button";
+    approve.addEventListener("click", function () {
+      var msg = isFinal
+        ? "최종 업로드를 승인할까요?\n\n6. 업로드 완료로 넘어갑니다."
+        : "기획안을 승인할까요?\n\n4. 제작·편집 단계로 넘어갑니다.";
+      if (!confirm(msg)) return;
+      workRevise = ""; workReviseDraft = "";
+      if (isFinal) HQ.approveFinal(wf.id); else HQ.approvePlan(wf.id);
+      toast(isFinal ? "업로드를 승인했어요 🚀" : "기획안을 승인했어요 ✅");
+    });
+    var revise = el("button", "btn-ghost", isFinal ? "✏️ 시안 수정 요청" : "✏️ 수정 요청");
+    revise.type = "button";
+    revise.addEventListener("click", function () {
+      workRevise = (workRevise === kind) ? "" : kind;
+      renderWork();
+    });
+    actions.appendChild(approve);
+    actions.appendChild(revise);
+    box.appendChild(actions);
+
+    if (workRevise === kind) {
+      var form = el("div", "wf-revise");
+      var ta = el("textarea");
+      ta.id = "wfRevise";
+      ta.rows = 3;
+      ta.maxLength = 600;
+      ta.value = workReviseDraft;
+      ta.placeholder = isFinal
+        ? "예: 3번 컷 제품 사진이 어두워요. 밝은 컷으로 바꿔 주세요."
+        : "예: 5컷 영양 수치는 라벨 실측값으로 바꿔 주세요.";
+      ta.addEventListener("input", function () { workReviseDraft = ta.value; });
+      form.appendChild(ta);
+      var row = el("div", "wf-revise-actions");
+      var send = el("button", "btn-primary", "수정 요청 보내기");
+      send.type = "button";
+      send.addEventListener("click", function () {
+        var text = ta.value.trim();
+        if (!text) { ta.focus(); toast("수정할 부분을 적어 주세요"); return; }
+        workRevise = ""; workReviseDraft = "";
+        HQ.requestWorkflowRevision(wf.id, kind, text);
+        toast("수정 요청을 보냈어요 ✏️");
+      });
+      var cancel = el("button", "btn-ghost", "취소");
+      cancel.type = "button";
+      cancel.addEventListener("click", function () { workRevise = ""; workReviseDraft = ""; renderWork(); });
+      row.appendChild(send);
+      row.appendChild(cancel);
+      form.appendChild(row);
+      box.appendChild(form);
+    }
+    return box;
+  }
+
+  function buildBrief(wf) {
+    var p = workPanel("안건 브리프", "📌");
+    if (wf.brief) p.appendChild(el("p", "wf-text", wf.brief));
+    else p.appendChild(el("p", "hint", "브리프가 아직 없어요. 발제 단계에서 목표·타깃·제약을 적어 두세요."));
+    return p;
+  }
+
+  function buildSummary(wf) {
+    var p = workPanel("지휘자 요약", "🎯");
+    if (wf.commander_summary) p.appendChild(el("p", "wf-text", wf.commander_summary));
+    else p.appendChild(el("p", "hint", "2단계가 끝나면 지휘자가 3줄 요약을 올립니다."));
+    return p;
+  }
+
+  function buildPlanPanel(wf) {
+    var p = workPanel("기획안", "🗂️");
+    var doc = wf.plan_doc;
+    if (!doc || (typeof doc === "object" && !Object.keys(doc).length)) {
+      p.appendChild(el("p", "hint", "기획안은 2단계(토론·기획)에서 지휘자가 정리해 올립니다."));
+      return p;
+    }
+    if (typeof doc === "string") {
+      p.appendChild(el("p", "wf-text", doc));
+      return p;
+    }
+    var known = false;
+    if (doc.goal) { p.appendChild(kv("목표", doc.goal)); known = true; }
+    if (doc.target) { p.appendChild(kv("타깃", doc.target)); known = true; }
+    if (doc.format) { p.appendChild(kv("형식", doc.format)); known = true; }
+    if (doc.hook) { p.appendChild(kv("훅", doc.hook)); known = true; }
+    if (Array.isArray(doc.slides) && doc.slides.length) {
+      known = true;
+      var ol = el("ol", "wf-slides");
+      doc.slides.forEach(function (s, i) {
+        var li = el("li", "wf-slide");
+        var no = el("span", "wf-slide-no", String(s.no || (i + 1)));
+        li.appendChild(no);
+        var body = el("div", "wf-slide-body");
+        var line = el("div", "wf-slide-title");
+        if (s.role) line.appendChild(el("span", "wf-slide-role", s.role));
+        line.appendChild(document.createTextNode(s.title || ""));
+        body.appendChild(line);
+        if (s.body) body.appendChild(el("div", "wf-slide-text", s.body));
+        li.appendChild(body);
+        ol.appendChild(li);
+      });
+      p.appendChild(ol);
+    }
+    if (doc.caption) { p.appendChild(kv("캡션", doc.caption)); known = true; }
+    if (Array.isArray(doc.hashtags) && doc.hashtags.length) {
+      known = true;
+      var tags = el("div", "wf-hashtags");
+      doc.hashtags.forEach(function (t) { tags.appendChild(el("span", "wf-hashtag", t)); });
+      p.appendChild(tags);
+    }
+    if (Array.isArray(doc.checks) && doc.checks.length) {
+      known = true;
+      p.appendChild(el("div", "wf-kv-l wf-checks-title", "검수 체크리스트"));
+      var ul = el("ul", "wf-checks");
+      doc.checks.forEach(function (c) { ul.appendChild(el("li", "", c)); });
+      p.appendChild(ul);
+    }
+    if (!known) {
+      var pre = el("pre", "wf-json");
+      try { pre.textContent = JSON.stringify(doc, null, 2); } catch (e) { pre.textContent = String(doc); }
+      p.appendChild(pre);
+    }
+    return p;
+  }
+
+  function buildDeliverables(wf) {
+    var p = workPanel("산출물", "📦");
+    var d = wf.deliverables;
+    if (!d || (typeof d === "object" && !Object.keys(d).length)) {
+      p.appendChild(el("p", "hint", "4단계(제작·편집)에서 컷 이미지·카피·업로드 링크가 여기에 쌓입니다."));
+      return p;
+    }
+    if (typeof d === "string") {
+      p.appendChild(el("p", "wf-text", d));
+      return p;
+    }
+    if (d.channel) p.appendChild(kv("채널", d.channel));
+    if (d.aspect) p.appendChild(kv("규격", d.aspect));
+    if (d.status) p.appendChild(kv("상태", d.status));
+    if (d.pipeline) p.appendChild(kv("흐름", d.pipeline));
+    if (d.note) p.appendChild(kv("메모", d.note));
+    if (Array.isArray(d.assets) && d.assets.length) {
+      var grid = el("div", "wf-assets");
+      d.assets.forEach(function (a) {
+        var url = safeUrl(a && a.url);
+        var name = (a && a.name) || url || "산출물";
+        if (url) {
+          var link = el("a", "wf-asset");
+          link.href = url;
+          link.target = "_blank";
+          link.rel = "noopener";
+          if (/\.(png|jpe?g|webp|gif)$/i.test(url)) {
+            var im = new Image();
+            im.src = url; im.alt = name; im.loading = "lazy";
+            link.appendChild(im);
+          }
+          link.appendChild(el("span", "wf-asset-name", name));
+          grid.appendChild(link);
+        } else {
+          grid.appendChild(el("span", "wf-asset-name", name));
+        }
+      });
+      p.appendChild(grid);
+    }
+    if (d.upload_url) {
+      var u = safeUrl(d.upload_url);
+      if (u) {
+        var al = el("a", "wf-upload-link", "🔗 업로드된 게시물 열기");
+        al.href = u; al.target = "_blank"; al.rel = "noopener";
+        p.appendChild(al);
+      }
+    }
+    return p;
+  }
+
+  function buildTimeline(wf) {
+    var sec = el("section", "wf-timeline");
+    var head = el("div", "tl-head");
+    head.appendChild(el("h4", "wf-panel-title", "🧭 역할별 에이전트 타임라인"));
+    var logs = HQ.logsOf(wf.id);
+    head.appendChild(el("span", "tl-count", String(logs.length)));
+    sec.appendChild(head);
+    sec.appendChild(el("p", "panel-desc", "라운지·회의실·작업실·지휘실에서 누가 어떤 의견을 냈고 무엇을 올렸는지 시간순으로 봅니다."));
+
+    var zones = el("div", "tl-zones");
+    var all = el("button", "tl-zone" + (workZone === "all" ? " is-on" : ""));
+    all.type = "button";
+    all.textContent = "🗂️ 전체 " + logs.length;
+    all.addEventListener("click", function () { workZone = "all"; renderWork(); });
+    zones.appendChild(all);
+    WORK_ZONES.forEach(function (z) {
+      var n = logs.filter(function (l) { return l.zone === z.id; }).length;
+      var b = el("button", "tl-zone" + (workZone === z.id ? " is-on" : ""));
+      b.type = "button";
+      b.textContent = z.icon + " " + z.name + " " + n;
+      b.addEventListener("click", function () { workZone = z.id; renderWork(); });
+      zones.appendChild(b);
+    });
+    sec.appendChild(zones);
+
+    var list = el("ol", "tl-list");
+    var filtered = workZone === "all" ? logs : logs.filter(function (l) { return l.zone === workZone; });
+    if (!filtered.length) list.appendChild(el("li", "tl-empty", "이 구역에는 아직 기록이 없어요."));
+    filtered.forEach(function (l) {
+      var z = zoneOf(l.zone);
+      var li = el("li", "tl-item");
+      li.dataset.role = l.agent_role || "참여자";
+      li.appendChild(el("span", "tl-dot"));
+      var body = el("div", "tl-body");
+      var meta = el("div", "tl-meta");
+      meta.appendChild(el("b", "tl-name", l.agent_name || "게스트"));
+      meta.appendChild(el("span", "role-chip", l.agent_role || "참여자"));
+      meta.appendChild(el("span", "zone-chip", z.icon + " " + z.name));
+      if (l.stage) meta.appendChild(el("span", "stage-chip", stepLabel(l.stage)));
+      meta.appendChild(el("span", "tl-time", timeLabel(l.created_at)));
+      body.appendChild(meta);
+      body.appendChild(el("p", "tl-msg", l.message));
+      var art = safeUrl(l.artifact_url);
+      if (art) {
+        var a = el("a", "tl-art", "📎 산출물 열기");
+        a.href = art; a.target = "_blank"; a.rel = "noopener";
+        body.appendChild(a);
+      }
+      li.appendChild(body);
+      list.appendChild(li);
+    });
+    sec.appendChild(list);
+    sec.appendChild(buildLogForm(wf));
+    return sec;
+  }
+
+  function buildLogForm(wf) {
+    var form = el("form", "tl-form");
+    form.appendChild(el("div", "tl-form-title", "✍️ 에이전트 의견·테스트 메시지 올리기"));
+
+    var row1 = el("div", "tl-form-row");
+    var agent = el("input", "tl-agent");
+    agent.id = "wfLogAgent";
+    agent.type = "text";
+    agent.maxLength = 40;
+    agent.placeholder = "에이전트 이름";
+    agent.value = workLogAgent;
+    agent.setAttribute("list", "wfAgentList");
+    row1.appendChild(agent);
+
+    var roleSel = el("select", "tl-select");
+    WORK_ROLES.forEach(function (r) {
+      var o = el("option", "", r);
+      o.value = r;
+      if (r === workLogRole) o.selected = true;
+      roleSel.appendChild(o);
+    });
+    row1.appendChild(roleSel);
+
+    var zoneSel = el("select", "tl-select");
+    WORK_ZONES.forEach(function (z) {
+      var o = el("option", "", z.icon + " " + z.name);
+      o.value = z.id;
+      if (z.id === workLogZone) o.selected = true;
+      zoneSel.appendChild(o);
+    });
+    row1.appendChild(zoneSel);
+    form.appendChild(row1);
+
+    agent.addEventListener("input", function () {
+      workLogAgent = agent.value;
+      var p = presetOf(agent.value);
+      if (p) { roleSel.value = p.role; workLogRole = p.role; }
+    });
+    roleSel.addEventListener("change", function () { workLogRole = roleSel.value; });
+    zoneSel.addEventListener("change", function () { workLogZone = zoneSel.value; });
+
+    var dl = el("datalist");
+    dl.id = "wfAgentList";
+    WORK_AGENTS.forEach(function (a) {
+      var o = el("option");
+      o.value = a.name;
+      dl.appendChild(o);
+    });
+    form.appendChild(dl);
+
+    var msg = el("input", "tl-msg-input");
+    msg.id = "wfLogMsg";
+    msg.type = "text";
+    msg.maxLength = 1200;
+    msg.placeholder = "예: 3컷 제품 사진 밝기 확인했습니다. 다음 컷으로 넘어갑니다.";
+    msg.value = workLogDraft;
+    msg.addEventListener("input", function () { workLogDraft = msg.value; });
+    form.appendChild(msg);
+
+    var row2 = el("div", "tl-form-row");
+    var art = el("input", "tl-art-input");
+    art.id = "wfLogArt";
+    art.type = "url";
+    art.placeholder = "산출물 URL (선택 · https://…)";
+    art.value = workLogArtifact;
+    art.addEventListener("input", function () { workLogArtifact = art.value; });
+    row2.appendChild(art);
+
+    var send = el("button", "btn-primary", "타임라인에 올리기");
+    send.type = "submit";
+    row2.appendChild(send);
+    form.appendChild(row2);
+
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var text = msg.value.trim();
+      if (!text) { msg.focus(); toast("내용을 적어 주세요"); return; }
+      var payload = {
+        workflow_id: wf.id,
+        stage: wf.stage,
+        zone: zoneSel.value,
+        agent_name: agent.value.trim() || "게스트",
+        agent_role: roleSel.value,
+        message: text,
+        artifact_url: safeUrl(art.value)
+      };
+      workLogDraft = "";
+      workLogArtifact = "";
+      HQ.addWorkflowLog(payload);
+      toast("타임라인에 남겼어요");
+    });
+
+    return form;
+  }
+
+  function codeBlock(text) {
+    var wrap = el("div", "wf-code-wrap");
+    var pre = el("pre", "wf-code");
+    pre.textContent = text;
+    var btn = el("button", "copy-btn", "복사");
+    btn.type = "button";
+    btn.addEventListener("click", function () {
+      var done = function () { toast("API 예시를 복사했어요"); };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done).catch(function () { fallbackCopy(text, done); });
+      } else fallbackCopy(text, done);
+    });
+    wrap.appendChild(pre);
+    wrap.appendChild(btn);
+    return wrap;
+  }
+
+  function apiSnippet(wf) {
+    var base = (state.db.url || "https://YOUR-PROJECT.supabase.co").replace(/\/+$/, "");
+    var key = state.db.key || "$SUPABASE_ANON_KEY";
+    var id = wf.id;
+    var stage = wf.stage;
+    return [
+      "# 갠날이 오피스 · 업무용 방 오케스트레이션 API",
+      "# 공개 anon(publishable) 키 기준 — 이 페이지가 이미 쓰는 키입니다. 개인 비밀키가 아닙니다.",
+      'SB="' + base + '"',
+      'KEY="' + key + '"',
+      "",
+      "# 1) 안건 목록 읽기 (최근 수정순)",
+      'curl -s "$SB/rest/v1/office_workflows?room_code=eq.gannali-work&select=*&order=updated_at.desc" \\',
+      '  -H "apikey: $KEY" -H "Authorization: Bearer $KEY"',
+      "",
+      "# 2) 이 안건 하나 읽기 (기획안·산출물·승인 기록 포함)",
+      'curl -s "$SB/rest/v1/office_workflows?id=eq.' + id + '&select=*" \\',
+      '  -H "apikey: $KEY" -H "Authorization: Bearer $KEY"',
+      "",
+      "# 3) 토론 로그·산출물 올리기 (INSERT · id는 비워도 되고 직접 만들어도 됩니다)",
+      'curl -s -X POST "$SB/rest/v1/office_workflow_logs" \\',
+      '  -H "apikey: $KEY" -H "Authorization: Bearer $KEY" \\',
+      '  -H "Content-Type: application/json" -H "Prefer: return=minimal" \\',
+      "  -d '{\"id\":\"hermes-$(date +%s)\",\"workflow_id\":\"" + id + "\",",
+      "       \"room_code\":\"gannali-work\",\"stage\":\"" + stage + "\",\"zone\":\"meeting\",",
+      "       \"agent_name\":\"Hermes\",\"agent_role\":\"리서치\",",
+      "       \"message\":\"리서치 결과 요약\",\"artifact_url\":\"\"}'",
+      "",
+      "# 4) 단계·상태 바꾸기 (PATCH)",
+      'curl -s -X PATCH "$SB/rest/v1/office_workflows?id=eq.' + id + '" \\',
+      '  -H "apikey: $KEY" -H "Authorization: Bearer $KEY" \\',
+      '  -H "Content-Type: application/json" \\',
+      "  -d '{\"stage\":\"production\",\"status\":\"active\",\"updated_at\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\"}'",
+      "",
+      "# 5) 새 로그를 실시간으로 받기 (웹 JS)",
+      "supabase.channel('work').on('postgres_changes',",
+      "  { event: 'INSERT', schema: 'public', table: 'office_workflow_logs' },",
+      "  function (p) { console.log(p.new) }).subscribe()"
+    ].join("\n");
+  }
+
+  function buildApiPanel(wf) {
+    var sec = el("section", "wf-api");
+    var toggle = el("button", "wf-api-toggle");
+    toggle.type = "button";
+    toggle.setAttribute("aria-expanded", workApiOpen ? "true" : "false");
+    toggle.appendChild(el("span", "wf-api-ico", "🔌"));
+    toggle.appendChild(el("span", "wf-api-title", "에이전트 연동 API — Hermes · Codex · Orca · T3 · 퍼프리"));
+    toggle.appendChild(el("span", "wf-api-state", workApiOpen ? "접기 ▲" : "펼치기 ▼"));
+    toggle.addEventListener("click", function () {
+      workApiOpen = !workApiOpen;
+      renderWork();
+    });
+    sec.appendChild(toggle);
+    if (!workApiOpen) return sec;
+
+    var body = el("div", "wf-api-body");
+    body.appendChild(el("p", "wf-api-desc", "외부 에이전트는 이 REST API로 안건을 읽고, 토론 로그·산출물을 올리고, 단계를 바꿀 수 있습니다. 앱을 열지 않아도 같은 안건을 봅니다."));
+    body.appendChild(codeBlock(apiSnippet(wf)));
+
+    body.appendChild(el("div", "wf-kv-l wf-api-sub", "필드 규격"));
+    var fields = [
+      ["workflow_id", "office_workflows.id (예: " + wf.id + ")"],
+      ["zone", "lounge | meeting | studio | command"],
+      ["agent_role", "지휘자 | 리서치 | 카피라이터 | 팩트체커 | 디자이너 | 참여자"],
+      ["stage", "proposal | discussion | plan_review | production | final_review | published"],
+      ["status", "active | waiting_approval | revision_requested | completed"],
+      ["artifact_url", "산출물 주소 (http/https만 허용)"]
+    ];
+    var dl = el("dl", "wf-spec");
+    fields.forEach(function (f) {
+      dl.appendChild(el("dt", "", f[0]));
+      dl.appendChild(el("dd", "", f[1]));
+    });
+    body.appendChild(dl);
+    body.appendChild(el("p", "wf-api-note", "⚠️ 이 보드는 공개 anon 키로 동작하는 화면 잠금 수준입니다. 민감한 계약 정보·개인정보는 안건에 적지 마세요."));
+    sec.appendChild(body);
+    return sec;
+  }
+
+  function openWorkflowSheet() {
+    var frag = document.createDocumentFragment();
+    frag.appendChild(el("p", "panel-desc", "안건을 새로 띄웁니다. 업무용 방을 여는 모든 피클에게 실시간으로 보입니다."));
+
+    function field(labelText, node, help) {
+      var f = el("div", "field");
+      f.appendChild(el("label", "", labelText));
+      f.appendChild(node);
+      if (help) f.appendChild(el("div", "help", help));
+      return f;
+    }
+
+    var titleIn = el("input");
+    titleIn.type = "text";
+    titleIn.maxLength = 140;
+    titleIn.placeholder = "예: [2호] 저당 불고기 유튜브 숏폼 3편";
+    frag.appendChild(field("안건 제목", titleIn));
+
+    var typeSel = el("select");
+    WORK_TOPICS.forEach(function (t) {
+      var o = el("option", "", t.icon + " " + t.name);
+      o.value = t.id;
+      typeSel.appendChild(o);
+    });
+    frag.appendChild(field("유형", typeSel));
+
+    var briefIn = el("textarea");
+    briefIn.rows = 4;
+    briefIn.maxLength = 2000;
+    briefIn.placeholder = "목표·타깃·제약을 3~4줄로. 예) 인스타 8컷으로 저당 불고기 3종 소개. 영양 수치 확정 전 업로드 금지.";
+    frag.appendChild(field("브리프", briefIn));
+
+    var stageSel = el("select");
+    [
+      { id: "proposal", name: "1. 발제" },
+      { id: "discussion", name: "2. 토론·기획" },
+      { id: "plan_review", name: "3. 기획 검증(승인 대기)"
+      }
+    ].forEach(function (s) {
+      var o = el("option", "", s.name);
+      o.value = s.id;
+      stageSel.appendChild(o);
+    });
+    frag.appendChild(field("시작 단계", stageSel, "이미 기획안이 있으면 3단계로 바로 띄워 승인부터 받을 수 있어요."));
+
+    var actions = el("div", "sheet-actions");
+    var create = el("button", "btn-primary", "안건 띄우기");
+    create.type = "button";
+    create.addEventListener("click", function () {
+      var title = titleIn.value.trim();
+      if (!title) { titleIn.focus(); toast("안건 제목을 적어 주세요"); return; }
+      var wf = HQ.addWorkflow({
+        title: title,
+        topic_type: typeSel.value,
+        stage: stageSel.value,
+        brief: briefIn.value.trim()
+      });
+      if (!wf) return;
+      workSel = wf.id;
+      workRevise = "";
+      workZone = "all";
+      closeSheet();
+      setView("work");
+      toast("새 안건을 띄웠어요 🎬");
+    });
+    actions.appendChild(create);
+    frag.appendChild(actions);
+
+    openSheet("🎬 새 오케스트레이션 안건", frag);
   }
 
   /* ============================================================
