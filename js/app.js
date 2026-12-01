@@ -1255,6 +1255,8 @@
     var root = $("#workRoot");
     if (!root) return;
 
+    // 실시간 업데이트로 다시 그려도 읽던 위치가 튀지 않게
+    var scrollY = window.scrollY || window.pageYOffset || 0;
     var activeId = document.activeElement && document.activeElement.id ? document.activeElement.id : "";
     var caret = null;
     if (activeId) {
@@ -1295,6 +1297,10 @@
           if (caret) next.setSelectionRange(caret[0], caret[1]);
         }
       } catch (e) {}
+    }
+    if (Math.abs((window.scrollY || 0) - scrollY) > 2) {
+      window.scrollTo(0, scrollY);
+      requestAnimationFrame(function () { window.scrollTo(0, scrollY); });
     }
   }
 
