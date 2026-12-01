@@ -2,14 +2,19 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8" />
-<title>375px layout check</title>
+<title>375px slice</title>
 <style>
-  html, body { margin: 0; padding: 0; background: #d9d2c8; }
-  .stage { width: 375px; margin: 0 auto; background: #fff; }
-  iframe { width: 375px; height: 2600px; border: 0; display: block; }
+  html, body { margin: 0; padding: 0; overflow: hidden; background: #d9d2c8; height: 993px; }
+  .win { width: 375px; height: 993px; margin: 0 auto; overflow: hidden; position: relative; background: #fff; }
+  iframe { width: 375px; height: 4000px; border: 0; position: absolute; left: 0; top: 0; }
 </style>
 </head>
 <body>
-<div class="stage"><iframe src="../?join=gannali-work" title="pickle-hq 375px"></iframe></div>
+<div class="win"><iframe id="f" src="../?join=gannali-work" title="pickle-hq 375px"></iframe></div>
+<script>
+  var off = parseInt((new URLSearchParams(location.search)).get("off") || "0", 10) || 0;
+  document.getElementById("f").style.top = (-off) + "px";
+  document.title = "375px slice @" + off;
+</script>
 </body>
 </html>
