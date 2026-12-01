@@ -163,6 +163,7 @@
 
   /* ---------- 오케스트레이션 탭 (업무용 방 전용) ---------- */
   var lastRenderedRoom = null;
+  var workAutoOpened = false;
 
   function renderWorkTab() {
     var tab = $("#tabWork");
@@ -174,12 +175,14 @@
 
     if (lastRenderedRoom !== state.roomCode) {
       lastRenderedRoom = state.roomCode;
-      if (on) {
-        // 업무용 방은 오케스트레이션이 기본 화면 — 들어오자마자 전체 흐름이 보인다
-        if (currentView === "map" && !state.gateRoom) setView("work");
-      } else if (currentView === "work") {
-        setView("map");
-      }
+      workAutoOpened = false;
+      if (!on && currentView === "work") setView("map");
+    }
+    // 업무용 방에 들어오면(잠금 해제 후 데이터가 올라오면) 오케스트레이션을 먼저 보여 준다.
+    // 방문당 한 번만 — 이후에는 사용자가 고른 탭을 그대로 존중한다.
+    if (on && !workAutoOpened && !state.gateRoom && state.dataLoaded) {
+      workAutoOpened = true;
+      if (currentView === "map") setView("work");
     }
   }
 
@@ -2156,7 +2159,7 @@
     } catch (e) {}
     pendingJoin = !!join;
     var res = await HQ.enterRoom(code);
-    if (join && res && res.ok) {
+    if (join && res && res.ok && code !== WORK_ROOM) {
       openInviteSheet(null);
       pendingJoin = false;
     }
