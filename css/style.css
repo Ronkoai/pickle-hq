@@ -1155,14 +1155,26 @@ body.is-gated { overflow: hidden; }
 hr.sep { border: 0; border-top: 1px dashed #EBDCCB; margin: 16px 0 4px; }
 
 /* ============================================================
-   업무용 방 · 멀티 에이전트 오케스트레이션
+   업무용·가정용 방 · 멀티 에이전트 오케스트레이션
    ============================================================ */
 .tab[hidden] { display: none; }
+.tab { position: relative; }
 .tabs.is-wide { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 @media (max-width: 560px) {
   .tabs.is-wide { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .tabs.is-wide .tab { font-size: 12px; }
 }
+/* 가정용 방에 새로 열린 보드 표시 — 한 번 열어 보면 사라짐 */
+.tab-new {
+  position: absolute; top: 2px; right: 3px;
+  font-size: 9px; font-weight: 800; letter-spacing: .01em;
+  line-height: 1.4; color: #FFF8F0;
+  background: #E2703A; border-radius: 999px; padding: 0 5px;
+  box-shadow: 0 3px 8px -4px rgba(150, 60, 20, .9);
+  pointer-events: none;
+}
+.tab-new[hidden] { display: none; }
+.tab.is-active .tab-new { background: #FFF2C9; color: #8A4A1E; }
 
 /* ---------- 안건 선택 줄 ---------- */
 .wf-bar { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }

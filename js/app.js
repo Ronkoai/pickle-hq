@@ -161,26 +161,46 @@
     renderWorkTab();
   }
 
-  /* ---------- 오케스트레이션 탭 (업무용 방 전용) ---------- */
+  /* ---------- 오케스트레이션 탭 (업무용·가정용 방) ---------- */
   var lastRenderedRoom = null;
   var workAutoOpened = false;
+  var familyOrchSeen = false;   // 가정용 방에서 이 보드를 한 번이라도 열어 봤는지 (NEW 배지용)
 
   function renderWorkTab() {
     var tab = $("#tabWork");
     var tabs = $("#tabs");
     if (!tab || !tabs) return;
-    var on = state.roomCode === WORK_ROOM;
+    var on = isOrchRoom(state.roomCode);
+    var onWork = state.roomCode === WORK_ROOM;
     tab.hidden = !on;
     tabs.classList.toggle("is-wide", on);
+
+    // 방마다 보드 이름과 안내 문구를 바꾼다.
+    var title = $("#workTitle");
+    var desc = $("#workDesc");
+    if (title) title.textContent = onWork ? "🎬 업무 오케스트레이션" : "🎬 가족 오케스트레이션";
+    if (desc) desc.textContent = onWork
+      ? "발제 → 토론·기획 → 기획 검증 → 제작·편집 → 시안 검수 → 업로드. 에이전트가 어느 구역에서 무엇을 했는지 한 줄기로 봅니다."
+      : "발제 → 의견 모으기 → 계획 검증 → 준비·섭외 → 최종 확인 → 마무리. 가족 피클이 어느 구역에서 무엇을 조사하고 정리했는지 한 줄기로 봅니다.";
+
+    // 가정용 방에는 새로 열린 보드임을 작게 알려 준다 (한 번 열어 보면 사라짐)
+    var badge = $("#tabWorkNew");
+    if (badge) badge.hidden = !(on && !onWork && !familyOrchSeen);
 
     if (lastRenderedRoom !== state.roomCode) {
       lastRenderedRoom = state.roomCode;
       workAutoOpened = false;
+      workSel = null;
+      workRevise = "";
+      workReviseDraft = "";
+      workZone = "all";
+      workLogRole = "지휘자";
       if (!on && currentView === "work") setView("map");
     }
     // 업무용 방에 들어오면(잠금 해제 후 데이터가 올라오면) 오케스트레이션을 먼저 보여 준다.
     // 방문당 한 번만 — 이후에는 사용자가 고른 탭을 그대로 존중한다.
-    if (on && !workAutoOpened && !state.gateRoom && state.dataLoaded) {
+    // 가정용 방은 라운지·회의실 대화가 중심이므로 기본 탭(오피스 맵)을 그대로 둔다.
+    if (onWork && !workAutoOpened && !state.gateRoom && state.dataLoaded) {
       workAutoOpened = true;
       if (currentView === "map") setView("work");
     }
@@ -306,6 +326,11 @@
 
   function setView(view) {
     currentView = view;
+    if (view === "work") {
+      familyOrchSeen = true;
+      var newBadge = $("#tabWorkNew");
+      if (newBadge) newBadge.hidden = true;
+    }
     $$("#tabs .tab").forEach(function (b) {
       b.classList.toggle("is-active", b.dataset.view === view);
       b.setAttribute("aria-selected", b.dataset.view === view ? "true" : "false");
@@ -1156,10 +1181,17 @@
   }
 
   /* ============================================================
-   * 오케스트레이션 (업무용 방 전용)
-   *   발제 → 토론·기획 → 기획 검증 → 제작·편집 → 시안 검수 → 업로드 완료
+   * 오케스트레이션 (업무용·가정용 방)
+   *   업무 : 발제 → 토론·기획 → 기획 검증 → 제작·편집 → 시안 검수 → 업로드 완료
+   *   가정 : 발제 → 의견 모으기 → 계획 검증 → 준비·섭외 → 최종 확인 → 마무리
+   *   단계 id 는 두 방이 같은 것을 쓴다 (보기 이름만 방에 맞게 바뀐다).
    * ============================================================ */
   var WORK_ROOM = "gannali-work";
+  var FAMILY_ROOM = "gannali-family";
+  var ORCH_ROOMS = [WORK_ROOM, FAMILY_ROOM];   // 공개 체험용 방은 기존 6탭 유지
+  function isOrchRoom(code) { return ORCH_ROOMS.indexOf(code) >= 0; }
+  function isFamilyRoom() { return state.roomCode === FAMILY_ROOM; }
+
   var WORK_STEPS = [
     { id: "proposal",     no: 1, label: "발제",       hint: "안건을 올리고 목표·타깃·제약을 적습니다." },
     { id: "discussion",   no: 2, label: "토론·기획",  hint: "라운지·회의실에서 역할별 의견을 모으고 기획안을 만듭니다." },
@@ -1168,6 +1200,15 @@
     { id: "final_review", no: 5, label: "시안 검수",  hint: "최종 시안을 확인하고 업로드를 승인합니다." },
     { id: "published",    no: 6, label: "업로드 완료", hint: "채널에 올리고 링크와 성과를 회수합니다." }
   ];
+  var FAMILY_STEPS = [
+    { id: "proposal",     no: 1, label: "발제",        hint: "무엇을 정할지 올리고 날짜·인원·예산 같은 조건을 적습니다." },
+    { id: "discussion",   no: 2, label: "의견 모으기", hint: "라운지·회의실에서 가족 의견과 후보를 모읍니다." },
+    { id: "plan_review",  no: 3, label: "계획 검증",   hint: "정리된 계획안을 가족이 확인하고 승인하거나 고칠 점을 남깁니다." },
+    { id: "production",   no: 4, label: "준비·섭외",   hint: "예약·장보기 목록·준비물·역할 나누기를 실제로 채웁니다." },
+    { id: "final_review", no: 5, label: "최종 확인",   hint: "시간·장소·준비물을 마지막으로 한 번 더 확인합니다." },
+    { id: "published",    no: 6, label: "마무리",      hint: "끝난 뒤 정리와 사진·기록을 남깁니다." }
+  ];
+  function steps() { return isFamilyRoom() ? FAMILY_STEPS : WORK_STEPS; }
   var WORK_ZONES = [
     { id: "lounge",  name: "라운지", icon: "☕" },
     { id: "meeting", name: "회의실", icon: "🏛️" },
@@ -1175,6 +1216,8 @@
     { id: "command", name: "지휘실", icon: "🎯" }
   ];
   var WORK_ROLES = ["지휘자", "리서치", "카피라이터", "팩트체커", "디자이너", "참여자"];
+  var FAMILY_ROLES = ["지휘자", "일정·조사", "요리·메뉴", "정리·기록", "참여자"];
+  function roles() { return isFamilyRoom() ? FAMILY_ROLES : WORK_ROLES; }
   var WORK_AGENTS = [
     { name: "퍼프리", role: "지휘자" },
     { name: "Hermes", role: "리서치" },
@@ -1183,6 +1226,15 @@
     { name: "T3", role: "디자이너" },
     { name: "용재", role: "참여자" }
   ];
+  var FAMILY_AGENTS = [
+    { name: "퍼프리", role: "지휘자" },
+    { name: "오이", role: "일정·조사" },
+    { name: "쿠마", role: "정리·기록" },
+    { name: "용재", role: "참여자" },
+    { name: "정욱", role: "참여자" },
+    { name: "하린", role: "참여자" }
+  ];
+  function agents() { return isFamilyRoom() ? FAMILY_AGENTS : WORK_AGENTS; }
   var WORK_TOPICS = [
     { id: "sns_carousel", name: "SNS 캐러셀", icon: "🎠" },
     { id: "shorts", name: "숏폼 영상", icon: "🎞️" },
@@ -1190,6 +1242,14 @@
     { id: "product_detail", name: "상세페이지", icon: "🛍️" },
     { id: "etc", name: "기타 업무", icon: "📌" }
   ];
+  var FAMILY_TOPICS = [
+    { id: "family_event", name: "가족 모임·외식", icon: "🍽️" },
+    { id: "family_trip", name: "여행·나들이", icon: "🚗" },
+    { id: "family_errands", name: "살림·장보기", icon: "🛒" },
+    { id: "family_archive", name: "사진·문서 정리", icon: "🗂️" },
+    { id: "etc", name: "기타", icon: "📌" }
+  ];
+  function topics() { return isFamilyRoom() ? FAMILY_TOPICS : WORK_TOPICS; }
 
   var workSel = null;          // 선택한 안건 id
   var workZone = "all";        // 타임라인 구역 필터
@@ -1203,19 +1263,21 @@
   var workApiOpen = false;
 
   function stepIndex(stage) {
-    for (var i = 0; i < WORK_STEPS.length; i++) if (WORK_STEPS[i].id === stage) return i;
+    var S = steps();
+    for (var i = 0; i < S.length; i++) if (S[i].id === stage) return i;
     return 0;
   }
   function stepLabel(stage) {
     var i = stepIndex(stage);
-    return (i + 1) + ". " + WORK_STEPS[i].label;
+    return (i + 1) + ". " + steps()[i].label;
   }
   function zoneOf(id) {
     for (var i = 0; i < WORK_ZONES.length; i++) if (WORK_ZONES[i].id === id) return WORK_ZONES[i];
     return { id: id, name: id || "기타", icon: "📌" };
   }
   function topicOf(id) {
-    for (var i = 0; i < WORK_TOPICS.length; i++) if (WORK_TOPICS[i].id === id) return WORK_TOPICS[i];
+    var all = WORK_TOPICS.concat(FAMILY_TOPICS);
+    for (var i = 0; i < all.length; i++) if (all[i].id === id) return all[i];
     return { id: id, name: id || "안건", icon: "📌" };
   }
   function statusMeta(s) {
@@ -1234,8 +1296,9 @@
   }
   function presetOf(name) {
     var n = String(name || "").trim().toLowerCase();
-    for (var i = 0; i < WORK_AGENTS.length; i++) {
-      if (WORK_AGENTS[i].name.toLowerCase() === n) return WORK_AGENTS[i];
+    var list = agents();
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].name.toLowerCase() === n) return list[i];
     }
     return null;
   }
@@ -1267,8 +1330,8 @@
     }
 
     clear(root);
-    if (state.roomCode !== WORK_ROOM) {
-      root.appendChild(el("div", "wf-empty", "오케스트레이션 보드는 업무용 방에서 동작합니다."));
+    if (!isOrchRoom(state.roomCode)) {
+      root.appendChild(el("div", "wf-empty", "오케스트레이션 보드는 업무용·가정용 방에서 동작합니다."));
       return;
     }
 
@@ -1332,10 +1395,13 @@
   }
 
   function buildWorkEmpty() {
+    var fam = isFamilyRoom();
     var box = el("div", "wf-empty-card");
     box.appendChild(el("div", "wf-empty-ico", "🎬"));
-    box.appendChild(el("h3", "wf-empty-title", "첫 안건을 띄워 보세요"));
-    box.appendChild(el("p", "wf-empty-desc", "발제 → 토론·기획 → 기획 검증 → 제작·편집 → 시안 검수 → 업로드까지, 6단계 문을 지나며 에이전트가 일합니다. 승인 문은 참여자만 열 수 있어요."));
+    box.appendChild(el("h3", "wf-empty-title", fam ? "첫 가족 안건을 띄워 보세요" : "첫 안건을 띄워 보세요"));
+    box.appendChild(el("p", "wf-empty-desc", fam
+      ? "발제 → 의견 모으기 → 계획 검증 → 준비·섭외 → 최종 확인 → 마무리까지, 6단계 문을 지나며 가족 피클이 일합니다. 승인 문은 가족만 열 수 있어요."
+      : "발제 → 토론·기획 → 기획 검증 → 제작·편집 → 시안 검수 → 업로드까지, 6단계 문을 지나며 에이전트가 일합니다. 승인 문은 참여자만 열 수 있어요."));
     var b = el("button", "btn-primary", "＋ 새 오케스트레이션 안건");
     b.type = "button";
     b.addEventListener("click", openWorkflowSheet);
@@ -1381,9 +1447,10 @@
   }
 
   function buildSteps(wf) {
+    var S = steps();
     var now = stepIndex(wf.stage);
     var wrap = el("div", "wf-steps-wrap");
-    var pct = (now / (WORK_STEPS.length - 1)) * 100;
+    var pct = (now / (S.length - 1)) * 100;
     var track = el("div", "wf-progress");
     var fill = el("div", "wf-progress-fill");
     fill.style.width = pct + "%";
@@ -1391,7 +1458,7 @@
     wrap.appendChild(track);
 
     var ol = el("ol", "wf-steps");
-    WORK_STEPS.forEach(function (s, i) {
+    S.forEach(function (s, i) {
       var li = el("li", "wf-step" + (i < now ? " is-done" : i === now ? " is-now" : ""));
       var b = el("button", "wf-step-btn");
       b.type = "button";
@@ -1409,11 +1476,12 @@
       ol.appendChild(li);
     });
     wrap.appendChild(ol);
-    wrap.appendChild(el("p", "wf-step-hint", "🧭 " + WORK_STEPS[now].hint));
+    wrap.appendChild(el("p", "wf-step-hint", "🧭 " + S[now].hint));
     return wrap;
   }
 
   function buildGate(wf) {
+    var fam = isFamilyRoom();
     var isPlan = wf.stage === "plan_review";
     var isFinal = wf.stage === "final_review";
     if (!isPlan && !isFinal) return null;
@@ -1423,10 +1491,12 @@
     var top = el("div", "wf-gate-top");
     top.appendChild(el("span", "wf-gate-ico", isFinal ? "🚀" : "✅"));
     var txt = el("div", "wf-gate-text");
-    txt.appendChild(el("div", "wf-gate-title", isFinal ? "5. 시안 검수 — 업로드 승인이 필요해요" : "3. 기획 검증 — 기획안 승인이 필요해요"));
+    txt.appendChild(el("div", "wf-gate-title", isFinal
+      ? (fam ? "5. 최종 확인 — 마무리해도 될까요" : "5. 시안 검수 — 업로드 승인이 필요해요")
+      : (fam ? "3. 계획 검증 — 계획안 승인이 필요해요" : "3. 기획 검증 — 기획안 승인이 필요해요")));
     txt.appendChild(el("div", "wf-gate-desc", isFinal
-      ? "시안을 확인한 뒤 승인하면 6. 업로드 완료로 넘어갑니다."
-      : "지휘자 기획안을 확인하세요. 승인하면 4. 제작·편집이 시작됩니다."));
+      ? (fam ? "시간·장소·준비물을 확인한 뒤 승인하면 6. 마무리로 넘어갑니다." : "시안을 확인한 뒤 승인하면 6. 업로드 완료로 넘어갑니다.")
+      : (fam ? "정리된 계획안을 확인하세요. 승인하면 4. 준비·섭외가 시작됩니다." : "지휘자 기획안을 확인하세요. 승인하면 4. 제작·편집이 시작됩니다.")));
     top.appendChild(txt);
     top.appendChild(el("span", "wf-gate-owner", "승인자 · " + actorLabel()));
     box.appendChild(top);
@@ -1436,18 +1506,24 @@
     }
 
     var actions = el("div", "wf-gate-actions");
-    var approve = el("button", "btn-approve", isFinal ? "🚀 최종 업로드 승인" : "✅ 기획안 승인");
+    var approve = el("button", "btn-approve", isFinal
+      ? (fam ? "🚀 마무리 승인" : "🚀 최종 업로드 승인")
+      : (fam ? "✅ 계획안 승인" : "✅ 기획안 승인"));
     approve.type = "button";
     approve.addEventListener("click", function () {
       var msg = isFinal
-        ? "최종 업로드를 승인할까요?\n\n6. 업로드 완료로 넘어갑니다."
-        : "기획안을 승인할까요?\n\n4. 제작·편집 단계로 넘어갑니다.";
+        ? (fam ? "마무리 단계로 넘어갈까요?\n\n6. 마무리로 넘어갑니다." : "최종 업로드를 승인할까요?\n\n6. 업로드 완료로 넘어갑니다.")
+        : (fam ? "계획안을 승인할까요?\n\n4. 준비·섭외 단계로 넘어갑니다." : "기획안을 승인할까요?\n\n4. 제작·편집 단계로 넘어갑니다.");
       if (!confirm(msg)) return;
       workRevise = ""; workReviseDraft = "";
       if (isFinal) HQ.approveFinal(wf.id); else HQ.approvePlan(wf.id);
-      toast(isFinal ? "업로드를 승인했어요 🚀" : "기획안을 승인했어요 ✅");
+      toast(isFinal
+        ? (fam ? "마무리 승인했어요 🚀" : "업로드를 승인했어요 🚀")
+        : (fam ? "계획안을 승인했어요 ✅" : "기획안을 승인했어요 ✅"));
     });
-    var revise = el("button", "btn-ghost", isFinal ? "✏️ 시안 수정 요청" : "✏️ 수정 요청");
+    var revise = el("button", "btn-ghost", isFinal
+      ? (fam ? "✏️ 고칠 점 남기기" : "✏️ 시안 수정 요청")
+      : (fam ? "✏️ 고칠 점 남기기" : "✏️ 수정 요청"));
     revise.type = "button";
     revise.addEventListener("click", function () {
       workRevise = (workRevise === kind) ? "" : kind;
@@ -1465,19 +1541,23 @@
       ta.maxLength = 600;
       ta.value = workReviseDraft;
       ta.placeholder = isFinal
-        ? "예: 3번 컷 제품 사진이 어두워요. 밝은 컷으로 바꿔 주세요."
-        : "예: 5컷 영양 수치는 라벨 실측값으로 바꿔 주세요.";
+        ? (fam
+          ? "예: 넷째 주 토요일은 안 되니 금요일 저녁으로 바꿔 주세요."
+          : "예: 3번 컷 제품 사진이 어두워요. 밝은 컷으로 바꿔 주세요.")
+        : (fam
+          ? "예: 아이들까지 8명으로 잡아 주세요. 주차되는 곳이면 좋겠어요."
+          : "예: 5컷 영양 수치는 라벨 실측값으로 바꿔 주세요.");
       ta.addEventListener("input", function () { workReviseDraft = ta.value; });
       form.appendChild(ta);
       var row = el("div", "wf-revise-actions");
-      var send = el("button", "btn-primary", "수정 요청 보내기");
+      var send = el("button", "btn-primary", fam ? "요청 보내기" : "수정 요청 보내기");
       send.type = "button";
       send.addEventListener("click", function () {
         var text = ta.value.trim();
         if (!text) { ta.focus(); toast("수정할 부분을 적어 주세요"); return; }
         workRevise = ""; workReviseDraft = "";
         HQ.requestWorkflowRevision(wf.id, kind, text);
-        toast("수정 요청을 보냈어요 ✏️");
+        toast(fam ? "요청을 보냈어요 ✏️" : "수정 요청을 보냈어요 ✏️");
       });
       var cancel = el("button", "btn-ghost", "취소");
       cancel.type = "button";
@@ -1493,14 +1573,16 @@
   function buildBrief(wf) {
     var p = workPanel("안건 브리프", "📌");
     if (wf.brief) p.appendChild(el("p", "wf-text", wf.brief));
-    else p.appendChild(el("p", "hint", "브리프가 아직 없어요. 발제 단계에서 목표·타깃·제약을 적어 두세요."));
+    else p.appendChild(el("p", "hint", isFamilyRoom()
+      ? "브리프가 아직 없어요. 발제 단계에서 정하려는 것과 조건(날짜·인원·예산 등)을 적어 두세요."
+      : "브리프가 아직 없어요. 발제 단계에서 목표·타깃·제약을 적어 두세요."));
     return p;
   }
 
   function buildSummary(wf) {
     var p = workPanel("지휘자 요약", "🎯");
     if (wf.commander_summary) p.appendChild(el("p", "wf-text", wf.commander_summary));
-    else p.appendChild(el("p", "hint", "2단계가 끝나면 지휘자가 3줄 요약을 올립니다."));
+    else p.appendChild(el("p", "hint", "2단계(" + steps()[1].label + ")가 끝나면 지휘자가 3줄 요약을 올립니다."));
     return p;
   }
 
@@ -1508,7 +1590,9 @@
     var p = workPanel("기획안", "🗂️");
     var doc = wf.plan_doc;
     if (!doc || (typeof doc === "object" && !Object.keys(doc).length)) {
-      p.appendChild(el("p", "hint", "기획안은 2단계(토론·기획)에서 지휘자가 정리해 올립니다."));
+      p.appendChild(el("p", "hint", isFamilyRoom()
+        ? "계획안은 2단계(" + steps()[1].label + ")에서 지휘자가 정리해 올립니다."
+        : "기획안은 2단계(" + steps()[1].label + ")에서 지휘자가 정리해 올립니다."));
       return p;
     }
     if (typeof doc === "string") {
@@ -1564,7 +1648,9 @@
     var p = workPanel("산출물", "📦");
     var d = wf.deliverables;
     if (!d || (typeof d === "object" && !Object.keys(d).length)) {
-      p.appendChild(el("p", "hint", "4단계(제작·편집)에서 컷 이미지·카피·업로드 링크가 여기에 쌓입니다."));
+      p.appendChild(el("p", "hint", isFamilyRoom()
+        ? "4단계(" + steps()[3].label + ")에서 예약 확인·장보기 목록·준비물이 여기에 쌓입니다."
+        : "4단계(" + steps()[3].label + ")에서 컷 이미지·카피·업로드 링크가 여기에 쌓입니다."));
       return p;
     }
     if (typeof d === "string") {
@@ -1681,7 +1767,7 @@
     row1.appendChild(agent);
 
     var roleSel = el("select", "tl-select");
-    WORK_ROLES.forEach(function (r) {
+    roles().forEach(function (r) {
       var o = el("option", "", r);
       o.value = r;
       if (r === workLogRole) o.selected = true;
@@ -1709,7 +1795,7 @@
 
     var dl = el("datalist");
     dl.id = "wfAgentList";
-    WORK_AGENTS.forEach(function (a) {
+    agents().forEach(function (a) {
       var o = el("option");
       o.value = a.name;
       dl.appendChild(o);
@@ -1720,7 +1806,9 @@
     msg.id = "wfLogMsg";
     msg.type = "text";
     msg.maxLength = 1200;
-    msg.placeholder = "예: 3컷 제품 사진 밝기 확인했습니다. 다음 컷으로 넘어갑니다.";
+    msg.placeholder = isFamilyRoom()
+      ? "예: 집에서 30분 거리 후보 3곳을 찾았습니다. 주차·룸 여부까지 비교해 정리했습니다."
+      : "예: 3컷 제품 사진 밝기 확인했습니다. 다음 컷으로 넘어갑니다.";
     msg.value = workLogDraft;
     msg.addEventListener("input", function () { workLogDraft = msg.value; });
     form.appendChild(msg);
@@ -1783,28 +1871,31 @@
     var key = state.db.key || "$SUPABASE_ANON_KEY";
     var id = wf.id;
     var stage = wf.stage;
+    var room = state.roomCode;
+    var fam = isFamilyRoom();
+    var ex = (fam ? FAMILY_AGENTS : WORK_AGENTS)[1] || { name: "에이전트", role: "참여자" };
     return [
-      "# 갠날이 오피스 · 업무용 방 오케스트레이션 API",
+      "# 갠날이 오피스 · " + (fam ? "가정용 방" : "업무용 방") + " 오케스트레이션 API",
       "# 공개 anon(publishable) 키 기준 — 이 페이지가 이미 쓰는 키입니다. 개인 비밀키가 아닙니다.",
       'SB="' + base + '"',
       'KEY="' + key + '"',
       "",
       "# 1) 안건 목록 읽기 (최근 수정순)",
-      'curl -s "$SB/rest/v1/office_workflows?room_code=eq.gannali-work&select=*&order=updated_at.desc" \\',
+      'curl -s "$SB/rest/v1/office_workflows?room_code=eq.' + room + '&select=*&order=updated_at.desc" \\',
       '  -H "apikey: $KEY" -H "Authorization: Bearer $KEY"',
       "",
-      "# 2) 이 안건 하나 읽기 (기획안·산출물·승인 기록 포함)",
+      "# 2) 이 안건 하나 읽기 (계획안·산출물·승인 기록 포함)",
       'curl -s "$SB/rest/v1/office_workflows?id=eq.' + id + '&select=*" \\',
       '  -H "apikey: $KEY" -H "Authorization: Bearer $KEY"',
       "",
-      "# 3) 토론 로그·산출물 올리기 (INSERT · id는 비워도 되고 직접 만들어도 됩니다)",
+      "# 3) 토론·조사 로그 올리기 (INSERT · id는 비워도 되고 직접 만들어도 됩니다)",
       'curl -s -X POST "$SB/rest/v1/office_workflow_logs" \\',
       '  -H "apikey: $KEY" -H "Authorization: Bearer $KEY" \\',
       '  -H "Content-Type: application/json" -H "Prefer: return=minimal" \\',
-      "  -d '{\"id\":\"hermes-$(date +%s)\",\"workflow_id\":\"" + id + "\",",
-      "       \"room_code\":\"gannali-work\",\"stage\":\"" + stage + "\",\"zone\":\"meeting\",",
-      "       \"agent_name\":\"Hermes\",\"agent_role\":\"리서치\",",
-      "       \"message\":\"리서치 결과 요약\",\"artifact_url\":\"\"}'",
+      "  -d '{\"id\":\"" + (fam ? "oei" : "hermes") + "-$(date +%s)\",\"workflow_id\":\"" + id + "\",",
+      "       \"room_code\":\"" + room + "\",\"stage\":\"" + stage + "\",\"zone\":\"meeting\",",
+      "       \"agent_name\":\"" + ex.name + "\",\"agent_role\":\"" + ex.role + "\",",
+      "       \"message\":\"조사·정리 결과 요약\",\"artifact_url\":\"\"}'",
       "",
       "# 4) 단계·상태 바꾸기 (PATCH)",
       'curl -s -X PATCH "$SB/rest/v1/office_workflows?id=eq.' + id + '" \\',
@@ -1813,7 +1904,7 @@
       "  -d '{\"stage\":\"production\",\"status\":\"active\",\"updated_at\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\"}'",
       "",
       "# 5) 새 로그를 실시간으로 받기 (웹 JS)",
-      "supabase.channel('work').on('postgres_changes',",
+      "supabase.channel('" + (fam ? "family" : "work") + "').on('postgres_changes',",
       "  { event: 'INSERT', schema: 'public', table: 'office_workflow_logs' },",
       "  function (p) { console.log(p.new) }).subscribe()"
     ].join("\n");
@@ -1825,7 +1916,9 @@
     toggle.type = "button";
     toggle.setAttribute("aria-expanded", workApiOpen ? "true" : "false");
     toggle.appendChild(el("span", "wf-api-ico", "🔌"));
-    toggle.appendChild(el("span", "wf-api-title", "에이전트 연동 API — Hermes · Codex · Orca · T3 · 퍼프리"));
+    toggle.appendChild(el("span", "wf-api-title", isFamilyRoom()
+      ? "에이전트 연동 API — 퍼프리 · 오이 · 쿠마 · 가족 피클"
+      : "에이전트 연동 API — Hermes · Codex · Orca · T3 · 퍼프리"));
     toggle.appendChild(el("span", "wf-api-state", workApiOpen ? "접기 ▲" : "펼치기 ▼"));
     toggle.addEventListener("click", function () {
       workApiOpen = !workApiOpen;
@@ -1842,7 +1935,7 @@
     var fields = [
       ["workflow_id", "office_workflows.id (예: " + wf.id + ")"],
       ["zone", "lounge | meeting | studio | command"],
-      ["agent_role", "지휘자 | 리서치 | 카피라이터 | 팩트체커 | 디자이너 | 참여자"],
+      ["agent_role", roles().join(" | ")],
       ["stage", "proposal | discussion | plan_review | production | final_review | published"],
       ["status", "active | waiting_approval | revision_requested | completed"],
       ["artifact_url", "산출물 주소 (http/https만 허용)"]
@@ -1853,14 +1946,19 @@
       dl.appendChild(el("dd", "", f[1]));
     });
     body.appendChild(dl);
-    body.appendChild(el("p", "wf-api-note", "⚠️ 이 보드는 공개 anon 키로 동작하는 화면 잠금 수준입니다. 민감한 계약 정보·개인정보는 안건에 적지 마세요."));
+    body.appendChild(el("p", "wf-api-note", isFamilyRoom()
+      ? "⚠️ 이 보드는 공개 anon 키로 동작하는 화면 잠금 수준입니다. 가족 연락처·주소·계좌 같은 개인정보는 안건에 적지 마세요."
+      : "⚠️ 이 보드는 공개 anon 키로 동작하는 화면 잠금 수준입니다. 민감한 계약 정보·개인정보는 안건에 적지 마세요."));
     sec.appendChild(body);
     return sec;
   }
 
   function openWorkflowSheet() {
+    var fam = isFamilyRoom();
     var frag = document.createDocumentFragment();
-    frag.appendChild(el("p", "panel-desc", "안건을 새로 띄웁니다. 업무용 방을 여는 모든 피클에게 실시간으로 보입니다."));
+    frag.appendChild(el("p", "panel-desc", fam
+      ? "가족 안건을 새로 띄웁니다. 가정용 방을 여는 가족 피클에게 실시간으로 보입니다."
+      : "안건을 새로 띄웁니다. 업무용 방을 여는 모든 피클에게 실시간으로 보입니다."));
 
     function field(labelText, node, help) {
       var f = el("div", "field");
@@ -1873,11 +1971,13 @@
     var titleIn = el("input");
     titleIn.type = "text";
     titleIn.maxLength = 140;
-    titleIn.placeholder = "예: [2호] 저당 불고기 유튜브 숏폼 3편";
+    titleIn.placeholder = fam
+      ? "예: 연말 가족 모임 — 장소·메뉴·일정 정하기"
+      : "예: [2호] 저당 불고기 유튜브 숏폼 3편";
     frag.appendChild(field("안건 제목", titleIn));
 
     var typeSel = el("select");
-    WORK_TOPICS.forEach(function (t) {
+    topics().forEach(function (t) {
       var o = el("option", "", t.icon + " " + t.name);
       o.value = t.id;
       typeSel.appendChild(o);
@@ -1887,21 +1987,23 @@
     var briefIn = el("textarea");
     briefIn.rows = 4;
     briefIn.maxLength = 2000;
-    briefIn.placeholder = "목표·타깃·제약을 3~4줄로. 예) 인스타 8컷으로 저당 불고기 3종 소개. 영양 수치 확정 전 업로드 금지.";
+    briefIn.placeholder = fam
+      ? "정하려는 것과 조건을 3~4줄로. 예) 12월 넷째 주 토요일 저녁, 6명, 일산 근처, 1인 5만원 안. 주차되는 곳."
+      : "목표·타깃·제약을 3~4줄로. 예) 인스타 8컷으로 저당 불고기 3종 소개. 영양 수치 확정 전 업로드 금지.";
     frag.appendChild(field("브리프", briefIn));
 
     var stageSel = el("select");
+    var S = steps();
     [
-      { id: "proposal", name: "1. 발제" },
-      { id: "discussion", name: "2. 토론·기획" },
-      { id: "plan_review", name: "3. 기획 검증(승인 대기)"
-      }
+      { id: "proposal", name: S[0].no + ". " + S[0].label },
+      { id: "discussion", name: S[1].no + ". " + S[1].label },
+      { id: "plan_review", name: S[2].no + ". " + S[2].label + "(승인 대기)" }
     ].forEach(function (s) {
       var o = el("option", "", s.name);
       o.value = s.id;
       stageSel.appendChild(o);
     });
-    frag.appendChild(field("시작 단계", stageSel, "이미 기획안이 있으면 3단계로 바로 띄워 승인부터 받을 수 있어요."));
+    frag.appendChild(field("시작 단계", stageSel, "이미 계획안이 있으면 3단계로 바로 띄워 승인부터 받을 수 있어요."));
 
     var actions = el("div", "sheet-actions");
     var create = el("button", "btn-primary", "안건 띄우기");
