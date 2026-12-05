@@ -2086,17 +2086,17 @@
       frag.appendChild(el("p", "hint", "이 방은 아직 잠겨 있어요. 위쪽 방 선택에서 비밀번호를 넣어 열 수 있습니다."));
     } else {
       var oldIn = el("input");
-      oldIn.type = "password"; oldIn.setAttribute("inputmode", "numeric");
+      oldIn.type = "password";
       oldIn.placeholder = "지금 비밀번호"; oldIn.autocomplete = "current-password";
       frag.appendChild(field("비밀번호 변경 — 지금 비밀번호", oldIn));
 
       var newIn = el("input");
-      newIn.type = "password"; newIn.setAttribute("inputmode", "numeric");
+      newIn.type = "password";
       newIn.placeholder = "새 비밀번호 (4자리 이상)"; newIn.autocomplete = "new-password";
       frag.appendChild(field("새 비밀번호", newIn));
 
       var new2In = el("input");
-      new2In.type = "password"; new2In.setAttribute("inputmode", "numeric");
+      new2In.type = "password";
       new2In.placeholder = "새 비밀번호 한 번 더"; new2In.autocomplete = "new-password";
       frag.appendChild(field("새 비밀번호 확인", new2In));
 
