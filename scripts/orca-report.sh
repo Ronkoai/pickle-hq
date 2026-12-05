@@ -27,6 +27,7 @@ while [ "$#" -gt 0 ]; do
       --stage|--artifact-url|--agent)
         option=$1
         [ "$#" -ge 2 ] || fail "Missing value for $option"
+        case "$2" in -*) fail "Missing value for $option" ;; esac
         case "$option" in
           --stage) stage=$2 ;;
           --artifact-url) artifact=$2 ;;

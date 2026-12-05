@@ -64,7 +64,8 @@ with tempfile.TemporaryDirectory() as temporary:
         print("PASS JSON, defaults, options, stdin, precedence, zero-network dry-run:", "jq" if jq_enabled else "awk")
 
     for args in ([], [""], ["wf"], ["wf", "r", "bad", "m"], ["--stage"],
-                 ["--artifact-url"], ["--agent"], ["--wat"], ["wf", "r", "studio", ""],
+                 ["--artifact-url"], ["--agent"], ["--stage", "--dry-run", "wf"],
+                 ["--agent", "--dry-run", "wf"], ["--artifact-url", "--dry-run", "wf"], ["--wat"], ["wf", "r", "studio", ""],
                  ["wf", "r", "studio", "m", "extra"]):
         run(args, 2)
     assert "Usage:" in run(["--help"]).stdout
