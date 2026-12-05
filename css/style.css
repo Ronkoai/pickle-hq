@@ -1452,3 +1452,9 @@ hr.sep { border: 0; border-top: 1px dashed #EBDCCB; margin: 16px 0 4px; }
   .wf-gate-owner { display: none; }
   .wf-meta { font-size: 11px; gap: 8px; }
 }
+
+/* External Orca author badge; existing role colors remain unchanged. */
+.orca-chip {
+  font-size: 10px; font-weight: 800; border-radius: 999px; padding: 1px 7px;
+  background: #FFF3DF; border: 1px solid #E2C9A8; color: #7A5B3C;
+}

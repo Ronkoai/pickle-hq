@@ -1733,6 +1733,9 @@
       var meta = el("div", "tl-meta");
       meta.appendChild(el("b", "tl-name", l.agent_name || "게스트"));
       meta.appendChild(el("span", "role-chip", l.agent_role || "참여자"));
+      if (/^orca/i.test(l.agent_name || "") || /^orca-/i.test(l.agent_role || "")) {
+        meta.appendChild(el("span", "orca-chip", "🤖 Orca"));
+      }
       meta.appendChild(el("span", "zone-chip", z.icon + " " + z.name));
       if (l.stage) meta.appendChild(el("span", "stage-chip", stepLabel(l.stage)));
       meta.appendChild(el("span", "tl-time", timeLabel(l.created_at)));
