@@ -114,4 +114,4 @@ curl -s -X POST "$SB/rest/v1/office_workflow_logs" \
 - 처음 열면 퍼프리가 넣어 둔 예시 메시지·태스크·메모·한도가 보입니다. 자유롭게 지우고 쓰시면 됩니다.
 - 아이콘은 이모지, 폰트는 Pretendard(CDN, 실패 시 시스템 폰트).
 - 오피스 맵 이미지는 글자·캐릭터 없이 생성해 두고, 방 핀과 캐릭터는 HTML/CSS 로 위에 얹었습니다.
-- Orca agent connected (`gannali-builder`)
+- Orca agent connected (`gannali-builder`, webhook verified)
