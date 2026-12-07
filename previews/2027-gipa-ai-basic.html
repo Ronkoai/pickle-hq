@@ -8,6 +8,11 @@ header[data-valid="false"]{color:#a12020}main{max-width:1336px;margin:auto;paddi
 .viewport{width:100%;aspect-ratio:13.333/7.5;position:relative;overflow:hidden;box-shadow:0 6px 24px #1d1a1715}.slide{position:absolute;width:1279.968px;height:720px;background:#FBF8F3;transform-origin:top left}
 .text{position:absolute;display:flex;align-items:center;line-height:1.15;white-space:normal;word-break:keep-all;overflow-wrap:normal}.text span{width:100%}
 table{position:absolute;border-collapse:collapse;table-layout:fixed;line-height:1.15}th,td{text-align:left;vertical-align:middle;padding:3.36px 12.48px;font-weight:400;border:none;word-break:keep-all;overflow-wrap:normal}th{background:#8A5A2B;color:#fff;font-weight:700}tr:nth-child(even){background:#F3EAE0}tr:nth-child(odd):not(:first-child){background:#FBF8F3}
+.slide[aria-label="S2"]>.text:nth-child(n+3):nth-child(-n+5)::before{content:"";position:absolute;left:-16px;top:10px;bottom:10px;width:4px;background:#8A5A2B}
+.slide[aria-label="S2"]>.text:nth-child(6){border-top:2px solid #8A5A2B;border-bottom:2px solid #8A5A2B}
+.slide[aria-label="S5"]>.text:nth-child(n+3):nth-child(-n+5){border:1px solid #8A5A2B;border-top-width:4px}
+.slide[aria-label="S5"]::before{content:"";position:absolute;left:435px;top:277px;width:410px;height:2px;background:#8A5A2B}
+.slide[aria-label="S5"]::after{content:"";position:absolute;left:50%;top:336px;width:2px;height:24px;margin-left:-1px;background:#8A5A2B}
 @media print{header,h2{display:none}main{padding:0}.review{margin:0;break-after:page}.viewport{box-shadow:none}@page{size:13.333in 7.5in;margin:0}}
 </style></head><body>
 <header id="summary" role="status" aria-live="polite">검사 중…</header>
