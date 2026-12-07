@@ -18,7 +18,7 @@ from pptx.util import Inches, Pt
 
 ROOT = Path(__file__).resolve().parents[1]
 WIDTH, HEIGHT = 13.333, 7.5
-FONT = "Apple SD Gothic Neo"
+FONT = "맑은 고딕"  # Malgun Gothic ships with Windows, so Windows PowerPoint keeps the layout.
 CREAM, INK, BRASS, GRAY, PALE = "FBF8F3", "1D1A17", "8A5A2B", "4A423B", "F3EAE0"
 FORBIDDEN = ["딥플랜트", "DeepPlant", "deeplant", "18년차", "31년", "약 20년", "국가보훈", "특허"]
 
@@ -30,7 +30,8 @@ SLIDES = [
     dict(title="이 15분이 끝나면, 세 가지를 갖고 나갑니다", kicker="오늘의 학습 목표", body=[
         "① 좋은 질문의 3요소로 내 업무 지시문을 직접 쓴다", "② 실제 메일·보고서 초안을 5분 안에 뽑는다", "③ 회의 메모를 3줄 요약과 할 일 목록으로 바꾼다", "시연 8분 · 따라하기 5분 · 정리 2분"]),
     dict(title="AI는 도구입니다. 일을 아는 사람이 이깁니다", kicker="비개발자에게 AI가 유리한 이유", body=[
-        "내 업무 맥락(고객·현장·규칙)을 가진 사람이 지시를 잘 쓸 수 있다", "① 말로 시킨다 ② 초안은 AI, 판단은 사람 ③ 작게 시작해 매일 쓴다", "현장 ERP · 공정/HACCP 앱 · 업무 자동화 · 개인 앱 — 엔지니어 없이 직접 만들어 매일 쓰는 중"]),
+        "내 업무 맥락(고객·현장·규칙)을 가진 사람이 지시를 잘 쓸 수 있다", "① 말로 시킨다 ② 초안은 AI, 판단은 사람 ③ 작게 시작해 매일 쓴다", "현장 ERP · 공정/HACCP 앱 · 업무 자동화 · 개인 앱 — 엔지니어 없이 직접 만들어 매일 쓰는 중",
+        "2025. 12 → 지금", "2025년 12월에는 저도 ChatGPT에 질문만 하는 단계였지만, 지금은 필요한 도구를 직접 만들어 실제 업무에 활용하고 있습니다."]),
     dict(title='"메일 써줘"는 결과가 없습니다', kicker="1단계 · 질문 구체화", table=[
         ["이렇게 묻기", "이렇게 바꾸기", "달라지는 것"],
         ["협력사에 메일 써줘", "너는 10년차 구매 담당자다. 납기가 3일 밀린 협력사에, 관계는 유지하면서 새 납기와 대안을 요청하는 메일을 300자로 써라", "바로 보낼 수 있는 초안"],
@@ -76,9 +77,12 @@ def layout(number, data):
         items += [text(v, .8, 2.55 + i * .9, 11.7, .7, 25) for i, v in enumerate(b[:3])]
         items.append(text(b[3], .6, 5.85, 12.13, .65, 22, BRASS, True, PALE, "center"))
     elif number == 3:
-        items += [text(b[0], .6, 2.55, 7, 1.15, 26, bold=True),
-                  text(b[1], .6, 4.15, 7, 1.85, 24),
-                  text(b[2], 8.05, 2.55, 4.68, 3.5, 24, BRASS, False, PALE)]
+        # The owner's own 2025.12 -> now story sits as a full-width band under the 3 principles.
+        items += [text(b[0], .6, 2.35, 7, 1.05, 26, bold=True),
+                  text(b[1], .6, 3.5, 7, 1.35, 24),
+                  text(b[2], 8.05, 2.35, 4.68, 2.5, 24, BRASS, False, PALE),
+                  text(b[3], .6, 4.98, 6, .4, 16, BRASS, True),
+                  text(b[4], .6, 5.42, 12.13, 1.25, 22, INK, False, PALE)]
     elif number == 4:
         items.append(table(data["table"], .6, 2.25, [2.35, 7.33, 2.45], [.55, 1.6, 1.15, 1.15]))
     elif number == 5:
@@ -110,7 +114,7 @@ def layout(number, data):
         items += [text(b[3], .6, 4.9, 12.13, .45, 22, GRAY),
                   text(b[4], .6, 5.5, 12.13, .45, 22, GRAY),
                   text(b[5], .6, 6.2, 12.13, .5, 26, BRASS, True)]
-    items.append(text(f"고용재 · 2027 AI 강사 모집 | {number}/10", 7.1, 7.02, 5.63, .3, 16, GRAY, align="right"))
+    items.append(text(f"고용재 · 2027 AI 강사 모집 | {number}/10", 7.1, 6.97, 5.63, .4, 16, GRAY, align="right"))
     return items
 
 
@@ -203,7 +207,7 @@ def build_html(models, output):
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>회의록·메일·보고서, AI에게 맡기는 첫 3단계</title>
 <style>
-:root{color-scheme:light}*{box-sizing:border-box}body{margin:0;background:#F3EAE0;color:#1D1A17;font-family:"Apple SD Gothic Neo","Malgun Gothic",sans-serif}
+:root{color-scheme:light}*{box-sizing:border-box}body{margin:0;background:#F3EAE0;color:#1D1A17;font-family:"Malgun Gothic","맑은 고딕","Apple SD Gothic Neo",sans-serif}
 header{position:sticky;top:0;z-index:2;padding:16px 24px;background:#FBF8F3;border-bottom:2px solid #8A5A2B;font-size:20px;font-weight:700}
 header[data-valid="false"]{color:#a12020}main{max-width:1336px;margin:auto;padding:24px}.review{margin-bottom:40px}h2{font-size:20px;margin:0 0 12px;color:#4A423B}
 .viewport{width:100%;aspect-ratio:13.333/7.5;position:relative;overflow:hidden;box-shadow:0 6px 24px #1d1a1715}.slide{position:absolute;width:1279.968px;height:720px;background:#FBF8F3;transform-origin:top left}
@@ -264,17 +268,20 @@ def check(models, pptx_path, html_path):
                 actual.append(frame.text)
                 for p in frame.paragraphs:
                     assert p.font.size and p.font.size.pt >= 16
+                    assert p.font.name == FONT, "every run must use the Windows-safe font"
         assert actual == expected, f"Slide {n}: saved text mismatch"
         assert actual[-1] == f"고용재 · 2027 AI 강사 모집 | {n}/10"
         all_text.extend(actual)
-    assert not any(term in "\n".join(all_text) for term in FORBIDDEN)
+    joined = "\n".join(all_text)
+    assert not any(term in joined for term in FORBIDDEN)
+    assert SLIDES[2]["body"][4] in joined, "S3 story sentence missing"
     with ZipFile(pptx_path) as package:
         assert not any(name.startswith("ppt/media/") for name in package.namelist())
     html = html_path.read_text(encoding="utf-8")
     assert html.count('class="slide"') == 10
     for value in all_text:
         assert escape(value) in html, f"HTML missing {value}"
-    print("PASS: 10 slides including cover; 13.333 × 7.5 in; all text ≥16pt; exact saved text; 10 footers; no images; forbidden terms 0; matching HTML content.")
+    print("PASS: 10 slides including cover; 13.333 × 7.5 in; all text ≥16pt; exact saved text; 10 footers; no images; forbidden terms 0; S3 story present; one Windows-safe font; matching HTML content.")
 
 
 def main():
