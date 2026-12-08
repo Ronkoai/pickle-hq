@@ -115,3 +115,4 @@ curl -s -X POST "$SB/rest/v1/office_workflow_logs" \
 - 아이콘은 이모지, 폰트는 Pretendard(CDN, 실패 시 시스템 폰트).
 - 오피스 맵 이미지는 글자·캐릭터 없이 생성해 두고, 방 핀과 캐릭터는 HTML/CSS 로 위에 얹었습니다.
 - Orca agent connected (`gannali-builder`, webhook verified)
+- Antigravity agent connected (2026-12-08)
