@@ -1,0 +1,1633 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>강연 SNS 멀티포맷 · 기획안</title>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css">
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  :root {
+    color-scheme: light;
+    --cream: #FBF5EE;
+    --paper: #FFFCF8;
+    --sand: #F3EAE0;
+    --ink: #141210;
+    --muted: #5C4F42;
+    --accent: #B0844A;
+    --accent-dark: #74572F;
+    --line: #CDBDA8;
+    --dashed: #B9A285;
+  }
+  html {
+    background: var(--cream);
+    color: var(--ink);
+    font-family: "Pretendard", system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+    line-height: 1.65;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    margin: 0;
+    background: var(--cream);
+    color: var(--ink);
+    overflow-x: hidden;
+  }
+  header, main, footer {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 36px 24px;
+  }
+  header {
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 28px;
+  }
+  .header-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  .eyebrow {
+    margin: 0;
+    font-size: 0.82rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--accent-dark);
+    font-weight: 600;
+  }
+  .status-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.82rem;
+  }
+  .review-badge {
+    display: inline-block;
+    padding: 3px 10px;
+    border: 1px solid var(--accent);
+    border-radius: 999px;
+    background: var(--paper);
+    color: var(--accent-dark);
+    font-weight: 600;
+  }
+  .date-chip {
+    color: var(--muted);
+  }
+  h1 {
+    margin: 8px 0 10px;
+    font-size: clamp(1.75rem, 3.6vw, 2.75rem);
+    line-height: 1.22;
+    letter-spacing: -0.03em;
+    word-break: keep-all;
+  }
+  .subtitle {
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.96rem;
+    word-break: keep-all;
+  }
+  .brief-strip {
+    margin-top: 22px;
+    padding: 18px 20px;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+  }
+  .brief-title {
+    margin: 0 0 6px;
+    font-size: 1rem;
+    font-weight: 700;
+    word-break: keep-all;
+  }
+  .brief-desc {
+    margin: 0 0 14px;
+    font-size: 0.92rem;
+    color: var(--muted);
+    word-break: keep-all;
+  }
+  .facts-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .fact-box {
+    padding: 12px 14px;
+    background: var(--cream);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    font-size: 0.86rem;
+  }
+  .fact-box strong {
+    display: block;
+    margin-bottom: 4px;
+    color: var(--accent-dark);
+  }
+  .fact-box p {
+    margin: 0;
+    word-break: keep-all;
+  }
+  .bio-line {
+    margin: 14px 0 0;
+    padding-top: 12px;
+    border-top: 1px dashed var(--line);
+    font-size: 0.83rem;
+    color: var(--muted);
+    word-break: keep-all;
+  }
+  .bio-line strong {
+    color: var(--ink);
+  }
+
+  /* Tabs */
+  .tab-nav-wrap {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: rgba(251, 245, 238, 0.95);
+    backdrop-filter: blur(6px);
+    border-bottom: 1px solid var(--line);
+  }
+  .tab-nav {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 12px 24px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .tab-btn {
+    appearance: none;
+    font: inherit;
+    font-size: 0.92rem;
+    font-weight: 600;
+    padding: 9px 16px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--paper);
+    color: var(--ink);
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  }
+  .tab-btn:hover {
+    border-color: var(--accent);
+    background: var(--sand);
+  }
+  .tab-btn[aria-selected="true"] {
+    background: var(--ink);
+    color: var(--cream);
+    border-color: var(--ink);
+  }
+  .tab-btn:focus-visible,
+  button:focus-visible,
+  a:focus-visible,
+  textarea:focus-visible,
+  input:focus-visible {
+    outline: 3px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  main {
+    padding-top: 28px;
+    padding-bottom: 48px;
+  }
+  .tab-panel {
+    margin-bottom: 52px;
+  }
+  .js .tab-panel[hidden] {
+    display: none;
+  }
+  .section-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 18px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  .section-head h2 {
+    margin: 0;
+    font-size: 1.4rem;
+    letter-spacing: -0.02em;
+  }
+  .sub-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin: 34px 0 14px;
+  }
+  .sub-head h3 {
+    margin: 0;
+    font-size: 1.12rem;
+    letter-spacing: -0.015em;
+  }
+  .hint {
+    margin: 0 0 16px;
+    font-size: 0.88rem;
+    color: var(--muted);
+    word-break: keep-all;
+  }
+  .btn {
+    appearance: none;
+    font: inherit;
+    font-size: 0.86rem;
+    font-weight: 600;
+    padding: 8px 14px;
+    border: 1px solid var(--ink);
+    border-radius: 6px;
+    background: var(--ink);
+    color: var(--cream);
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .btn:hover {
+    background: #332B23;
+  }
+  .btn-outline {
+    background: var(--paper);
+    color: var(--ink);
+    border-color: var(--line);
+  }
+  .btn-outline:hover {
+    background: var(--sand);
+    border-color: var(--accent);
+  }
+  .dark .btn-outline {
+    background: #231F1B;
+    color: var(--cream);
+    border-color: #5C4F42;
+  }
+  .dark .btn-outline:hover {
+    background: #352E28;
+  }
+
+  /* Instagram 7-cut storyboard */
+  .storyboard {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+  }
+  .story {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 24px;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    min-width: 0;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .story.dark {
+    background: var(--ink);
+    color: var(--cream);
+    border-color: var(--ink);
+  }
+  .card-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 0.8rem;
+  }
+  .card-meta-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .cut-num {
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: var(--accent-dark);
+  }
+  .dark .cut-num {
+    color: #DFC39B;
+  }
+  .badge {
+    display: inline-block;
+    padding: 2px 10px;
+    border: 1px solid var(--accent);
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+  }
+  .story h3 {
+    margin: 4px 0 0;
+    font-size: clamp(1.18rem, 2vw, 1.48rem);
+    line-height: 1.35;
+    letter-spacing: -0.02em;
+    word-break: keep-all;
+  }
+  .copy {
+    margin: 0;
+    font-size: 0.95rem;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+  .card-sub {
+    margin: 0;
+    font-size: 0.82rem;
+    color: #D2C3B2;
+  }
+  .split-preview {
+    display: grid;
+    grid-template-columns: 55fr 45fr;
+    gap: 12px;
+    align-items: stretch;
+  }
+  .split-text {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .split-photo-box {
+    border: 1px dashed var(--dashed);
+    border-radius: 6px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    background: linear-gradient(to bottom, #F3EAE0 30%, #26201A 100%);
+    color: var(--cream);
+    font-size: 0.78rem;
+    min-height: 130px;
+  }
+  .diagram-box {
+    position: relative;
+    border: 1px dashed var(--dashed);
+    border-radius: 6px;
+    background: #231E1A;
+    color: var(--cream);
+    padding: 10px;
+  }
+  .diagram-box svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-height: 168px;
+  }
+  .timer-layout {
+    display: grid;
+    grid-template-columns: 120px 1fr;
+    gap: 16px;
+    align-items: center;
+    padding: 12px;
+    background: var(--cream);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+  }
+  .timer-dial {
+    text-align: center;
+    padding: 14px 8px;
+    border: 2px solid var(--ink);
+    border-radius: 8px;
+    background: var(--paper);
+  }
+  .timer-dial .time-val {
+    display: block;
+    font-size: 1.9rem;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    line-height: 1.1;
+  }
+  .timer-dial .time-sub {
+    display: block;
+    margin-top: 4px;
+    font-size: 0.72rem;
+    color: var(--accent-dark);
+    font-weight: 600;
+  }
+  .temp-foot {
+    margin: 0;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--accent-dark);
+  }
+  .compare-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .compare-col {
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--cream);
+    font-size: 0.85rem;
+  }
+  .compare-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 700;
+    margin-bottom: 4px;
+    color: var(--ink);
+  }
+  .compare-col p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.82rem;
+  }
+  .num-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .num-list li {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    font-size: 0.9rem;
+    word-break: keep-all;
+  }
+  .num-badge {
+    flex: 0 0 24px;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: var(--ink);
+    color: var(--cream);
+    font-size: 0.76rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: 2px;
+  }
+  .program-list {
+    list-style: none;
+    margin: 0;
+    padding: 10px 12px;
+    border-left: 2px solid var(--accent);
+    background: rgba(255, 252, 248, 0.08);
+    font-size: 0.88rem;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .cta-foot {
+    margin: 0;
+    font-size: 0.84rem;
+    color: #E7D8C5;
+  }
+  .photo {
+    margin-top: auto;
+    padding: 12px 14px;
+    border: 1px dashed var(--dashed);
+    border-radius: 6px;
+    font-size: 0.82rem;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+  }
+  .dark .photo {
+    color: #DDD0BE;
+    border-color: #7A6955;
+  }
+  .photo-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 700;
+    color: var(--ink);
+    margin-bottom: 4px;
+  }
+  .dark .photo-head {
+    color: var(--cream);
+  }
+  .photo-tag {
+    display: inline-block;
+    padding: 1px 7px;
+    border-radius: 4px;
+    background: var(--sand);
+    color: var(--accent-dark);
+    font-size: 0.74rem;
+    font-weight: 700;
+  }
+  .layout-note {
+    margin: 4px 0 0;
+    font-size: 0.8rem;
+  }
+  .shoot-callout {
+    margin-top: 22px;
+    padding: 18px 20px;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+  }
+  .shoot-callout h3 {
+    margin: 0 0 10px;
+    font-size: 1rem;
+  }
+  .shoot-list {
+    margin: 0;
+    padding-left: 18px;
+    font-size: 0.9rem;
+  }
+  .shoot-list li + li {
+    margin-top: 4px;
+  }
+
+  /* Threads & Facebook */
+  .mockup-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+  }
+  .mockup-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .hook-card {
+    aspect-ratio: 4 / 5;
+    padding: 22px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .hook-card.hook-dark {
+    background: var(--ink);
+    color: var(--cream);
+    border-color: var(--ink);
+    justify-content: center;
+    text-align: center;
+    gap: 14px;
+  }
+  .hook-card.hook-photo {
+    background: linear-gradient(to bottom, #E8DDD0 0%, #9E8A74 44%, #141210 56%, #141210 100%);
+    color: var(--cream);
+    border-color: var(--ink);
+  }
+  .hook-card.hook-cream {
+    background: var(--cream);
+    color: var(--ink);
+  }
+  .hook-label {
+    font-size: 0.76rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: var(--accent);
+  }
+  .hook-headline {
+    margin: 0;
+    font-size: 1.25rem;
+    line-height: 1.35;
+    font-weight: 800;
+    word-break: keep-all;
+  }
+  .hook-sub {
+    margin: 0;
+    font-size: 0.84rem;
+    opacity: 0.88;
+  }
+  .hook-mini-list {
+    list-style: none;
+    margin: 12px 0 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    font-size: 0.95rem;
+    font-weight: 700;
+  }
+  .hook-mini-list li {
+    padding: 8px 10px;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+  }
+  .hook-meta {
+    padding: 12px 14px;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    font-size: 0.85rem;
+  }
+  .hook-meta strong {
+    color: var(--accent-dark);
+  }
+  .copy-card {
+    padding: 18px 20px;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    margin-bottom: 18px;
+  }
+  .copy-card-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+  .copy-card-head h4 {
+    margin: 0;
+    font-size: 1.02rem;
+  }
+  textarea.copy-box {
+    width: 100%;
+    padding: 14px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--cream);
+    color: var(--ink);
+    font: inherit;
+    font-size: 0.92rem;
+    line-height: 1.65;
+    resize: vertical;
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .chip {
+    display: inline-block;
+    padding: 6px 12px;
+    border: 1px solid var(--dashed);
+    border-radius: 999px;
+    background: var(--cream);
+    font-size: 0.86rem;
+    font-weight: 500;
+  }
+  .memo-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    margin-top: 12px;
+  }
+  .memo-item {
+    padding: 12px 14px;
+    background: var(--cream);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    font-size: 0.86rem;
+  }
+  .memo-item strong {
+    display: block;
+    margin-bottom: 2px;
+    color: var(--accent-dark);
+  }
+
+  /* Reels table & guide */
+  .table-wrap {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--paper);
+  }
+  table.conti-table {
+    width: 100%;
+    min-width: 680px;
+    border-collapse: collapse;
+    font-size: 0.9rem;
+  }
+  .conti-table th,
+  .conti-table td {
+    padding: 12px 14px;
+    text-align: left;
+    vertical-align: top;
+    border-bottom: 1px solid var(--line);
+    word-break: keep-all;
+  }
+  .conti-table th {
+    background: var(--ink);
+    color: var(--cream);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .conti-table tr:last-child td {
+    border-bottom: none;
+  }
+  .conti-table td:first-child {
+    white-space: nowrap;
+    font-weight: 700;
+    color: var(--accent-dark);
+  }
+  .guide-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .guide-item {
+    padding: 14px 16px;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    font-size: 0.88rem;
+  }
+  .guide-item strong {
+    display: block;
+    margin-bottom: 4px;
+    color: var(--accent-dark);
+  }
+
+  /* Checklist */
+  .checklist-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 8px;
+  }
+  progress {
+    width: 100%;
+    height: 10px;
+    accent-color: var(--accent);
+    margin-bottom: 10px;
+  }
+  .checklist-box {
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 4px 18px;
+  }
+  .checklist-box label {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 13px 0;
+    border-bottom: 1px solid var(--line);
+    cursor: pointer;
+    font-size: 0.9rem;
+    word-break: keep-all;
+  }
+  .checklist-box label:last-child {
+    border-bottom: none;
+  }
+  .checklist-box input[type="checkbox"] {
+    width: 19px;
+    height: 19px;
+    flex: 0 0 19px;
+    margin-top: 3px;
+    accent-color: var(--ink);
+  }
+
+  /* Links & Footer */
+  .links-section {
+    margin-top: 40px;
+    padding-top: 28px;
+    border-top: 1px solid var(--line);
+  }
+  .links-section h2 {
+    margin: 0 0 14px;
+    font-size: 1.2rem;
+  }
+  .links-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .links-grid a {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 16px 18px;
+    background: var(--paper);
+    border: 1px solid var(--dashed);
+    border-radius: 8px;
+    color: inherit;
+    text-decoration: none;
+    font-weight: 600;
+    font-size: 0.92rem;
+  }
+  .links-grid a:hover {
+    background: var(--sand);
+  }
+  footer {
+    border-top: 1px solid var(--line);
+    font-size: 0.85rem;
+    color: var(--muted);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  #toast {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: calc(100% - 32px);
+    background: var(--ink);
+    color: var(--cream);
+    padding: 11px 18px;
+    border-radius: 6px;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
+    font-size: 0.88rem;
+    z-index: 50;
+  }
+  #toast:empty {
+    display: none;
+  }
+
+  @media (max-width: 860px) {
+    .facts-grid,
+    .mockup-grid,
+    .memo-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+  @media (max-width: 720px) {
+    header, main, footer {
+      padding: 24px 16px;
+    }
+    .tab-nav {
+      padding: 10px 16px;
+    }
+    .tab-btn {
+      font-size: 0.84rem;
+      padding: 8px 12px;
+    }
+    .storyboard,
+    .guide-grid,
+    .links-grid,
+    .split-preview,
+    .timer-layout,
+    .compare-grid {
+      grid-template-columns: 1fr;
+    }
+    .story {
+      padding: 18px;
+    }
+  }
+  @media print {
+    body {
+      background: #FFFFFF;
+      color: #000000;
+    }
+    .tab-nav-wrap,
+    .btn,
+    #toast {
+      display: none !important;
+    }
+    .tab-panel,
+    .js .tab-panel[hidden] {
+      display: block !important;
+    }
+    header, main, footer {
+      max-width: none;
+      padding: 12px;
+    }
+    .story,
+    .copy-card,
+    .guide-item,
+    .hook-meta,
+    .links-grid a,
+    .checklist-box label {
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+    .story.dark,
+    .hook-card.hook-dark,
+    .hook-card.hook-photo {
+      background: #FFFFFF;
+      color: #000000;
+      border-color: #999999;
+    }
+    .dark .photo,
+    .dark .photo-head,
+    .dark .cut-num,
+    .card-sub,
+    .cta-foot {
+      color: #000000;
+    }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="header-top">
+    <p class="eyebrow">SNS MULTI-FORMAT PLAN · 3 CHANNELS</p>
+    <div class="status-group">
+      <span class="review-badge">내부 검수용</span>
+      <span class="date-chip">기준일 <time datetime="2026-12-08">2026-12-08</time></span>
+    </div>
+  </div>
+  <h1>강연 SNS 멀티포맷 · 기획안</h1>
+  <p class="subtitle">wf-lecture-sns-multi-format-1 · 소주제 1개 → 3채널 (카드뉴스 7컷 / 스레드 6줄·페이스북 4문단 / 릴스 38초)</p>
+
+  <div class="brief-strip" aria-label="소주제 및 사실 근거 요약">
+    <p class="brief-title">소주제: 「같은 고기인데 왜 식당 맛이 안 날까? — 현장에서 본 고기 맛의 3가지 차이」</p>
+    <p class="brief-desc">등급이 아니라 <strong>결·온도·두께</strong>라는 세 가지 순서가 맛을 가른다는 이야기. 담백하고 단정하게, 감탄사·과장 없이 현장에서 본 사실만 전달합니다.</p>
+    <div class="facts-grid">
+      <div class="fact-box">
+        <strong>① 결 (근섬유 방향)</strong>
+        <p>결을 따라 자르면 섬유가 길게 남아 이에 걸리고, 결에 수직으로 자르면 짧게 끊겨 부드럽습니다. 등심·채끝은 자르기 전 방향 확인 후 결 반대로 썹니다.</p>
+      </div>
+      <div class="fact-box">
+        <strong>② 온도 (심부온도와 레스팅)</strong>
+        <p>두께 2.5cm 등심 기준 심부 55~57℃(미디엄 레어)에서 꺼내 3분(두꺼우면 5분) 두면 잔열로 2~3℃ 더 오르고 육즙이 다시 고기 안으로 퍼집니다.</p>
+      </div>
+      <div class="fact-box">
+        <strong>③ 부위·두께 매칭</strong>
+        <p>1cm 아래는 센 불에 짧게, 2.5cm 이상은 중간 불에서 천천히(필요 시 뚜껑). 기름 많은 부위는 불꽃 주의, 적은 부위는 팬에 기름을 조금 두릅니다.</p>
+      </div>
+    </div>
+    <p class="bio-line"><strong>공개 가능 이력 범위:</strong> 2007년부터 고기 현장 · 본앤브레드 육부장 · 서울 '울릉' 한우 오마카세 기획·집도 · 울릉도 칡소 2년간 16차례 입도 발골·정형 · 전국한우협회·한우자조금관리위원회 공식 강사(홍콩·싱가포르·라오스) · 2026년 보스턴 K-BBQ 기술 전수·컨설팅</p>
+  </div>
+</header>
+
+<div class="tab-nav-wrap">
+  <nav class="tab-nav" id="tablist" role="tablist" aria-label="채널별 기획 탭">
+    <button class="tab-btn" type="button" role="tab" id="tab-insta" data-tab="insta" aria-controls="panel-insta" aria-selected="true">① 인스타 카드뉴스</button>
+    <button class="tab-btn" type="button" role="tab" id="tab-threads" data-tab="threads" aria-controls="panel-threads" aria-selected="false">② 스레드 · 페이스북</button>
+    <button class="tab-btn" type="button" role="tab" id="tab-reels" data-tab="reels" aria-controls="panel-reels" aria-selected="false">③ 릴스 · 쇼츠</button>
+  </nav>
+</div>
+
+<main>
+  <!-- TAB 1: INSTAGRAM -->
+  <section class="tab-panel" id="panel-insta" role="tabpanel" aria-labelledby="tab-insta" data-panel="insta">
+    <div class="section-head">
+      <h2>① 인스타그램 — 카드뉴스 7컷 (1080×1350, 4:5)</h2>
+      <button class="btn" type="button" id="copy-all-insta">7컷 카피 전체 복사</button>
+    </div>
+    <p class="hint">공개 저장소이므로 실물 이미지 파일은 커밋하지 않고, 보유 사진 파일명 또는 <strong>촬영 필요</strong> 라벨을 표시했습니다. 카드별 버튼으로 개별 카피를 복사할 수 있습니다.</p>
+
+    <div class="storyboard">
+      <!-- 1컷 -->
+      <article class="story dark" aria-labelledby="cut-1-head" data-card="1">
+        <div class="card-meta">
+          <div class="card-meta-left">
+            <span class="cut-num">01 / 07</span>
+            <span class="badge">훅</span>
+          </div>
+          <button class="btn btn-outline" type="button" data-copy-card="1">카피 복사</button>
+        </div>
+        <h3 id="cut-1-head">같은 1++ 등심인데,<br>왜 집에서는 그 맛이 안 날까</h3>
+        <p class="copy">고기 탓이 아니었습니다. 결, 온도, 두께 — 세 가지가 달랐습니다.</p>
+        <p class="card-sub">2007년부터 고기 현장에서</p>
+        <div class="photo">
+          <div class="photo-head"><span aria-hidden="true">◇</span> <span>사진 없음 · 타이포 카드</span></div>
+          <p class="layout-note">레이아웃: 다크(잉크) 배경 타이포 카드, 중앙 정렬, 헤드 2줄, 본문 1줄, 하단 부제 작게. 브랜드 로고·워터마크 없음.</p>
+        </div>
+      </article>
+
+      <!-- 2컷 -->
+      <article class="story" aria-labelledby="cut-2-head" data-card="2">
+        <div class="card-meta">
+          <div class="card-meta-left">
+            <span class="cut-num">02 / 07</span>
+            <span class="badge">문제</span>
+          </div>
+          <button class="btn btn-outline" type="button" data-copy-card="2">카피 복사</button>
+        </div>
+        <div class="split-preview">
+          <div class="split-text">
+            <h3 id="cut-2-head">등급은 맛의 보증서가 아닙니다</h3>
+            <p class="copy">마트에서 산 등심도, 식당에서 구운 등심도 같은 등급입니다. 다른 것은 고기가 아니라 손이었습니다. 같은 고기도 결을 어디로 자르고, 몇 도에서 꺼내고, 얼마나 두껍게 썰었는지에 따라 식감이 갈립니다.</p>
+          </div>
+          <div class="split-photo-box" aria-label="2컷 사진 영역 안내">
+            <span>우측 45% 세로 크롭 + 하단 그라데이션</span>
+          </div>
+        </div>
+        <div class="photo">
+          <div class="photo-head"><span aria-hidden="true">📷</span> <span>05_시연_싱가포르_한우정형_클로즈업.jpg</span></div>
+          <p class="layout-note">가로 3000×2250 · 정형 클로즈업, 결이 보이는 컷. 레이아웃: 좌측 텍스트 55% / 우측 세로 사진 45%, 하단에 그라데이션.</p>
+        </div>
+      </article>
+
+      <!-- 3컷 -->
+      <article class="story" aria-labelledby="cut-3-head" data-card="3">
+        <div class="card-meta">
+          <div class="card-meta-left">
+            <span class="cut-num">03 / 07</span>
+            <span class="badge">차이 1 · 결</span>
+          </div>
+          <button class="btn btn-outline" type="button" data-copy-card="3">카피 복사</button>
+        </div>
+        <h3 id="cut-3-head">칼을 결대로 넣으면 질겨집니다</h3>
+        <p class="copy">근섬유가 흐르는 방향이 결입니다. 결을 따라 자르면 섬유가 길게 남아 이에 걸리고, 결에 수직으로 자르면 짧게 끊겨 부드럽습니다. 등심·채끝은 결이 한쪽으로 흐르니, 자르기 전에 눈으로 먼저 확인하세요.</p>
+        <div class="diagram-box" aria-label="결 방향과 칼 방향 수직 도해">
+          <svg viewBox="0 0 360 140" role="img" aria-label="결 방향 실선 화살표와 수직 칼 방향 점선 도해">
+            <defs>
+              <marker id="arrow-grain" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#FFFFFF" />
+              </marker>
+            </defs>
+            <rect x="12" y="14" width="336" height="112" rx="8" fill="#2E2620" stroke="#7A6955" stroke-dasharray="4 4" />
+            <line x1="64" y1="106" x2="296" y2="42" stroke="#FFFFFF" stroke-width="2.5" marker-end="url(#arrow-grain)" />
+            <line x1="148" y1="26" x2="212" y2="118" stroke="#FFFFFF" stroke-width="2.2" stroke-dasharray="7 5" />
+            <text x="272" y="34" fill="#FFFFFF" font-size="14" font-weight="700">결</text>
+            <text x="218" y="114" fill="#DFC39B" font-size="14" font-weight="700">칼</text>
+          </svg>
+        </div>
+        <div class="photo">
+          <div class="photo-head"><span aria-hidden="true">📷</span> <span>05_시연_싱가포르_한우정형_클로즈업.jpg</span></div>
+          <p class="layout-note">레이아웃: 사진 위에 얇은 흰 선+화살표(결)와 수직 점선(칼) 표시, 두 라벨(결, 칼)만 사용. 실제 카드 제작 시에도 동일 비율 좌표 적용.</p>
+        </div>
+      </article>
+
+      <!-- 4컷 -->
+      <article class="story" aria-labelledby="cut-4-head" data-card="4">
+        <div class="card-meta">
+          <div class="card-meta-left">
+            <span class="cut-num">04 / 07</span>
+            <span class="badge">차이 2 · 온도</span>
+          </div>
+          <button class="btn btn-outline" type="button" data-copy-card="4">카피 복사</button>
+        </div>
+        <h3 id="cut-4-head">불에서 내린 뒤 3분이 육즙을 지킵니다</h3>
+        <div class="timer-layout">
+          <div class="timer-dial" aria-hidden="true">
+            <span class="time-val">3:00</span>
+            <span class="time-sub">RESTING</span>
+          </div>
+          <p class="copy">겉이 타도록 구우면 속은 덜 익고, 불에서 바로 썰면 육즙이 도마로 갑니다. 두께 2.5cm 등심은 심부 55~57℃에서 꺼내 3분(두꺼우면 5분) 두세요. 그 사이 잔열로 2~3℃ 더 오르고, 육즙이 다시 고기 안으로 퍼집니다.</p>
+        </div>
+        <p class="temp-foot">심부 55~57℃ · 잔열 +2~3℃</p>
+        <div class="photo">
+          <div class="photo-head"><span aria-hidden="true">◇</span> <span>사진 없음 (타이포 카드)</span> <span class="photo-tag">대체 시 촬영 필요</span></div>
+          <p class="layout-note">레이아웃: 크림 배경, 좌측 큰 숫자 3:00(타이머), 우측 본문, 하단 작게 수치 표기. 사진 적용 시 4단계 촬영 컷(그릴 위 고기 → 접시에 내려놓은 컷)으로 대체.</p>
+        </div>
+      </article>
+
+      <!-- 5컷 -->
+      <article class="story" aria-labelledby="cut-5-head" data-card="5">
+        <div class="card-meta">
+          <div class="card-meta-left">
+            <span class="cut-num">05 / 07</span>
+            <span class="badge">차이 3 · 두께</span>
+          </div>
+          <button class="btn btn-outline" type="button" data-copy-card="5">카피 복사</button>
+        </div>
+        <h3 id="cut-5-head">같은 등심도 두께가 다르면 다른 고기입니다</h3>
+        <p class="copy">1cm 아래는 센 불에 짧게 — 겉을 익히고 안은 살짝. 2.5cm 이상은 중간 불에서 천천히, 필요하면 뚜껑을 덮어 안쪽까지 열을 넣습니다. 기름이 많은 부위는 불꽃이 올라와 겉이 검게 타고, 기름이 적은 부위는 팬에 기름을 조금 둘러야 합니다.</p>
+        <div class="compare-grid">
+          <div class="compare-col">
+            <div class="compare-head">
+              <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1c2 2.5 4 4.8 4 7.8A4 4 0 1 1 4 8.8C4 5.8 6 3.5 8 1z" fill="#B0844A"/></svg>
+              <span>불 세기 · 강</span>
+            </div>
+            <p>얇게 (1cm 이하) · 센 불 · 짧게</p>
+          </div>
+          <div class="compare-col">
+            <div class="compare-head">
+              <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 4c1.5 1.8 2.8 3.4 2.8 5.4a2.8 2.8 0 1 1-5.6 0C5.2 7.4 6.5 5.8 8 4z" fill="none" stroke="#B0844A" stroke-width="1.6"/></svg>
+              <span>불 세기 · 중</span>
+            </div>
+            <p>두껍게 (2.5cm 이상) · 중간 불 · 천천히</p>
+          </div>
+        </div>
+        <div class="photo">
+          <div class="photo-head"><span aria-hidden="true">📷</span> <span>04_시연_홍콩_한우손질_장갑.jpg</span></div>
+          <p class="layout-note">세로 2000×3000 중 1컷 또는 아이콘만. 레이아웃: 좌우 2단 비교 카드, 각 칸 상단에 불 세기 아이콘(강/중).</p>
+        </div>
+      </article>
+
+      <!-- 6컷 -->
+      <article class="story" aria-labelledby="cut-6-head" data-card="6">
+        <div class="card-meta">
+          <div class="card-meta-left">
+            <span class="cut-num">06 / 07</span>
+            <span class="badge">요약</span>
+          </div>
+          <button class="btn btn-outline" type="button" data-copy-card="6">카피 복사</button>
+        </div>
+        <h3 id="cut-6-head">집에서 바로 쓰는 여섯 가지</h3>
+        <ol class="num-list">
+          <li><span class="num-badge" aria-hidden="true">1</span><span>결을 먼저 보고, 결 반대 방향으로 썬다</span></li>
+          <li><span class="num-badge" aria-hidden="true">2</span><span>굽기 20~30분 전에 냉장고에서 꺼내 둔다</span></li>
+          <li><span class="num-badge" aria-hidden="true">3</span><span>표면 물기를 키친타월로 닦는다 — 물기가 있으면 굽지 않고 삶긴다</span></li>
+          <li><span class="num-badge" aria-hidden="true">4</span><span>팬은 충분히 달군 뒤, 고기는 한 번에 두 장까지</span></li>
+          <li><span class="num-badge" aria-hidden="true">5</span><span>소금은 굽기 직전에, 후추는 불에서 내린 뒤에</span></li>
+          <li><span class="num-badge" aria-hidden="true">6</span><span>불에서 내려 3분, 썰기 전에 한 번 더</span></li>
+        </ol>
+        <div class="photo">
+          <div class="photo-head"><span aria-hidden="true">◇</span> <span>사진 없음 · 요약 리스트 카드</span></div>
+          <p class="layout-note">레이아웃: 번호 원형 배지 + 한 줄씩. 체크박스 모양 금지(실제 체크 기능 아님).</p>
+        </div>
+      </article>
+
+      <!-- 7컷 -->
+      <article class="story dark" aria-labelledby="cut-7-head" data-card="7">
+        <div class="card-meta">
+          <div class="card-meta-left">
+            <span class="cut-num">07 / 07</span>
+            <span class="badge">CTA</span>
+          </div>
+          <button class="btn btn-outline" type="button" data-copy-card="7">카피 복사</button>
+        </div>
+        <h3 id="cut-7-head">이 순서에는 이름이 있습니다</h3>
+        <p class="copy">2027년, 2007년부터 이어 온 고기 현장의 순서를 강연과 워크숍으로 정리합니다.</p>
+        <ul class="program-list">
+          <li>· 이익을 남기는 고기 실전학 — 외식업·유통 (90~120분)</li>
+          <li>· 아는 만큼 맛있다, 한우·한돈 테이스팅 토크 — 기업·VIP</li>
+          <li>· 고기 인문학 — 기관·대학 (60~90분)</li>
+        </ul>
+        <p class="cta-foot">프로필 링크 → 강연 소개 · 문의 · rhdydwo@gmail.com</p>
+        <div class="photo">
+          <div class="photo-head"><span aria-hidden="true">📷</span> <span>06_시연_싱가포르_야외정형_포트레이트.jpg</span></div>
+          <p class="layout-note">세로 2250×3000 또는 2015-01-04 정형 컷. 레이아웃: 인물 사진 위 하단 60% 어둡게 + 텍스트.</p>
+        </div>
+      </article>
+    </div>
+
+    <div class="shoot-callout">
+      <h3>4단계에서 직접 촬영할 컷 3개 (굽기·완성 접시 보유 사진 미확인)</h3>
+      <ol class="shoot-list">
+        <li><strong>촬영 필요 ①</strong> — 결 방향이 보이는 생고기 클로즈업 (3컷 보조·릴스 0–3s)</li>
+        <li><strong>촬영 필요 ②</strong> — 그릴/팬 위 고기와 타이머 <code>3:00</code> (4컷 대체 옵션·릴스 10–18s)</li>
+        <li><strong>촬영 필요 ③</strong> — 접시에 내려 3분 둔 뒤 썬 단면 (릴스 25–32s 및 릴스 커버)</li>
+      </ol>
+    </div>
+  </section>
+
+  <!-- TAB 2: THREADS & FACEBOOK -->
+  <section class="tab-panel" id="panel-threads" role="tabpanel" aria-labelledby="tab-threads" data-panel="threads">
+    <div class="section-head">
+      <h2>② 스레드 · 페이스북</h2>
+    </div>
+
+    <div class="sub-head">
+      <h3>B-1. 훅 이미지 시안 3안 (4:5 기준 목업)</h3>
+    </div>
+    <p class="hint">이미지 파일을 만들지 않고 HTML/CSS 목업으로 구성했습니다. 사진 자리는 점선 플레이스홀더입니다.</p>
+    <div class="mockup-grid">
+      <!-- A안 -->
+      <div class="mockup-wrap">
+        <div class="hook-card hook-dark">
+          <span class="hook-label">A안 · 다크 타이포</span>
+          <div>
+            <p class="hook-headline">같은 1++ 등심인데<br>왜 집에서는 맛이 없을까</p>
+          </div>
+          <p class="hook-sub">결 · 온도 · 두께</p>
+        </div>
+        <div class="hook-meta">
+          <strong>추천 채널: 스레드</strong><br>
+          사진 없는 텍스트 타임라인에서 굵은 대비와 질문 2줄이 스크롤 멈춤을 만듭니다.
+        </div>
+      </div>
+
+      <!-- B안 -->
+      <div class="mockup-wrap">
+        <div class="hook-card hook-photo">
+          <div style="border:1px dashed #CDBDA8;padding:10px;border-radius:6px;background:rgba(20,18,16,0.42);font-size:0.78rem;">
+            📷 05_시연_싱가포르_한우정형_클로즈업.jpg (전면 · 하단 55% 검정 그라데이션)
+          </div>
+          <div>
+            <span class="hook-label">B안 · 사진 + 자막</span>
+            <p class="hook-headline" style="margin-top:6px;">등급이 아니라<br>순서였습니다</p>
+            <p class="hook-sub" style="margin-top:6px;">결 · 온도 · 두께</p>
+          </div>
+        </div>
+        <div class="hook-meta">
+          <strong>추천 채널: 페이스북</strong><br>
+          현장 정형 사진이 주는 신뢰감이 4문단 스토리텔링 본문과 자연스럽게 이어집니다.
+        </div>
+      </div>
+
+      <!-- C안 -->
+      <div class="mockup-wrap">
+        <div class="hook-card hook-cream">
+          <div>
+            <span class="hook-label">C안 · 체크리스트 카드</span>
+            <p class="hook-headline" style="margin-top:6px;">집에서 되는 고기,<br>여섯 가지</p>
+          </div>
+          <ul class="hook-mini-list">
+            <li>결 반대로 썰기</li>
+            <li>내려서 3분</li>
+            <li>두께에 맞는 불</li>
+          </ul>
+        </div>
+        <div class="hook-meta">
+          <strong>추천 채널: 양쪽 (스레드 · 페이스북)</strong><br>
+          저장·공유 동기가 높은 실용 요약형이라 어느 채널에 올려도 핵심 3원리가 한눈에 보입니다.
+        </div>
+      </div>
+    </div>
+
+    <!-- B-2. 스레드 본문 -->
+    <div class="sub-head">
+      <h3>B-2. 스레드 본문 (6줄 안팎 · 공백 포함 300자 안팎)</h3>
+      <button class="btn" type="button" data-copy-target="threads-copy">스레드 본문 복사</button>
+    </div>
+    <div class="copy-card">
+      <div class="copy-card-head">
+        <h4>Threads · Ron Ko · 고용재</h4>
+        <span class="hint" style="margin:0;">링크는 본문 끝이 아니라 첫 댓글에 배치 권장</span>
+      </div>
+      <textarea id="threads-copy" class="copy-box" readonly rows="10" aria-label="스레드 본문 원고">같은 1++ 등심인데 왜 집에서는 식당 맛이 안 날까요.
+
+고기 탓이 아니었습니다.
+
+① 결 — 결을 따라 자르면 섬유가 길게 남아 질깁니다. 결 반대로 썰어야 합니다.
+② 온도 — 불에서 내린 뒤 3분. 그 사이 잔열로 2~3℃ 더 오르고 육즙이 퍼집니다.
+③ 두께 — 1cm는 센 불에 짧게, 2.5cm는 중간 불에서 천천히. 같은 등심도 다른 고기입니다.
+
+등급보다 순서였습니다.
+여러분은 고기, 불에서 내리고 바로 써시나요? 3분 기다리시나요?</textarea>
+    </div>
+
+    <!-- B-3. 페이스북 본문 -->
+    <div class="sub-head">
+      <h3>B-3. 페이스북 본문 (4문단 스토리텔링)</h3>
+      <button class="btn" type="button" data-copy-target="facebook-copy">페이스북 본문 복사</button>
+    </div>
+    <div class="copy-card">
+      <div class="copy-card-head">
+        <h4>Facebook · Yongjae Ron Ko</h4>
+        <span class="hint" style="margin:0;">용재 님 확인 후 게시하는 기준 초안 (새 일화·수치 추가 금지)</span>
+      </div>
+      <textarea id="facebook-copy" class="copy-box" readonly rows="10" aria-label="페이스북 본문 원고">2007년, 고기 현장에 처음 들어갔을 때 먼저 배운 것은 불의 세기가 아니었습니다. 칼이었습니다.
+정형대에서 소 한 마리를 부위로 나누고, 결을 읽고, 썰어 두는 일. 그 뒤로 도축장과 오마카세 카운터, 홍콩·싱가포르·라오스의 강의장, 보스턴의 식당 주방까지 같은 질문을 들고 다녔습니다. "왜 집에서는 이 맛이 안 나지?"
+
+울릉도 칡소를 2년 동안 16번 배에 실어 올린 일도, 서울 카운터에서 오마카세를 집도한 일도 결국 같은 문제를 다루는 일이었습니다. 답은 고기가 아니라 순서에 있었습니다.
+결을 어디로 자르는지, 불에서 언제 내리는지, 두께에 맞는 불을 쓰는지. 등급보다 이 세 가지가 먼저였습니다.
+
+2027년부터 그 순서를 강연과 워크숍으로 정리합니다. 외식업·유통, 기업·VIP 클래스, 기관·대학 특강 — 세 갈래입니다.
+문의는 링크트리(https://linktr.ee/rhdydwo)나 rhdydwo@gmail.com으로 주세요.</textarea>
+    </div>
+
+    <!-- B-4. 해시태그 -->
+    <div class="sub-head">
+      <h3>B-4. 해시태그 (인스타 8개 · 스레드 3~4개 · 페이스북 2~3개)</h3>
+      <button class="btn" type="button" id="copy-hashtags">해시태그 8개 복사</button>
+    </div>
+    <div class="copy-card">
+      <p class="hint">스레드(3~4개)와 페이스북(2~3개)은 아래 8개 중에서 골라 씁니다.</p>
+      <div id="hashtags-list" class="chips">
+        <span class="chip">#고기굽기</span>
+        <span class="chip">#한우</span>
+        <span class="chip">#등심</span>
+        <span class="chip">#스테이크</span>
+        <span class="chip">#레스팅</span>
+        <span class="chip">#고기인문학</span>
+        <span class="chip">#고기강연</span>
+        <span class="chip">#외식업</span>
+      </div>
+      <div class="memo-grid" aria-label="채널별 계정 메모">
+        <div class="memo-item">
+          <strong>Instagram</strong>
+          <span>@briliant_luminous_</span>
+        </div>
+        <div class="memo-item">
+          <strong>Threads</strong>
+          <span>Ron Ko · 고용재</span>
+        </div>
+        <div class="memo-item">
+          <strong>Facebook</strong>
+          <span>Yongjae Ron Ko</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 3: REELS & SHORTS -->
+  <section class="tab-panel" id="panel-reels" role="tabpanel" aria-labelledby="tab-reels" data-panel="reels">
+    <div class="section-head">
+      <h2>③ 릴스 / 쇼츠 — 38초 세로 영상</h2>
+    </div>
+
+    <div class="sub-head" style="margin-top:0;">
+      <h3>C-1. 38초 콘티 표 (시간 · 화면 · 자막 · 내레이션)</h3>
+    </div>
+    <p class="hint">모바일 화면에서는 표를 좌우로 밀어 4열 전체를 확인할 수 있습니다.</p>
+    <div class="table-wrap">
+      <table class="conti-table">
+        <thead>
+          <tr>
+            <th scope="col">시간</th>
+            <th scope="col">화면(촬영)</th>
+            <th scope="col">자막</th>
+            <th scope="col">내레이션</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>0–3s</td>
+            <td>생 등심 클로즈업, 손끝이 결 방향을 따라 훑음</td>
+            <td><code>같은 1++ 등심</code> / <code>왜 집에서는 맛이 없을까</code></td>
+            <td>"같은 등급인데, 왜 식당 맛이 안 날까요?"</td>
+          </tr>
+          <tr>
+            <td>3–10s</td>
+            <td>도마, 칼로 결을 짚어 보이고 결 반대 방향으로 썰기(슬로우)</td>
+            <td><code>결을 따라 자르면 → 질김</code></td>
+            <td>"결을 따라 자르면 섬유가 길게 남습니다. 반대로 썰어야 합니다."</td>
+          </tr>
+          <tr>
+            <td>10–18s</td>
+            <td>팬에 고기 올리고, 옆에 타이머 3:00</td>
+            <td><code>불에서 내린 뒤 3분</code></td>
+            <td>"겉만 태우면 속은 덜 익습니다. 내려서 3분, 그동안 잔열로 2~3도 더 익습니다."</td>
+          </tr>
+          <tr>
+            <td>18–25s</td>
+            <td>얇은 컷·두꺼운 컷 나란히, 불 세기 비교</td>
+            <td><code>1cm는 센 불</code> / <code>2.5cm는 중간 불</code></td>
+            <td>"두께가 다르면 다른 고기입니다."</td>
+          </tr>
+          <tr>
+            <td>25–32s</td>
+            <td>접시에 3분 둔 고기, 한 점 썰어 단면 보여주기</td>
+            <td><code>고기가 아니라 순서였습니다</code></td>
+            <td>"결, 온도, 두께. 순서였습니다."</td>
+          </tr>
+          <tr>
+            <td>32–38s</td>
+            <td>인물 컷(<code>06_시연_싱가포르_야외정형_포트레이트.jpg</code> 톤), 하단 링크</td>
+            <td><code>2027 강연·워크숍 문의</code> / <code>linktr.ee/rhdydwo</code></td>
+            <td>"2027년, 강연과 워크숍에서 이 순서를 함께 봅니다."</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="sub-head">
+      <h3>C-2. 내레이션 대본 전문</h3>
+      <button class="btn" type="button" data-copy-target="reels-narration">내레이션 대본 복사</button>
+    </div>
+    <div class="copy-card">
+      <textarea id="reels-narration" class="copy-box" readonly rows="7" aria-label="릴스 내레이션 대본 전문">[0–3s] 같은 등급인데, 왜 식당 맛이 안 날까요?
+[3–10s] 결을 따라 자르면 섬유가 길게 남습니다. 반대로 썰어야 합니다.
+[10–18s] 겉만 태우면 속은 덜 익습니다. 내려서 3분, 그동안 잔열로 2~3도 더 익습니다.
+[18–25s] 두께가 다르면 다른 고기입니다.
+[25–32s] 결, 온도, 두께. 순서였습니다.
+[32–38s] 2027년, 강연과 워크숍에서 이 순서를 함께 봅니다.</textarea>
+    </div>
+
+    <div class="sub-head">
+      <h3>C-3. 초간단 촬영 가이드 (휴대폰 / DJI 포켓3)</h3>
+    </div>
+    <div class="guide-grid">
+      <div class="guide-item">
+        <strong>규격</strong>
+        <span>세로 9:16, 1080×1920, 30fps, H.264. 아이폰 후면 1x 기본(클로즈업만 2x), DJI Pocket 3은 4K30 세로.</span>
+      </div>
+      <div class="guide-item">
+        <strong>구도</strong>
+        <span>고기는 화면 중앙, 상단 15%·하단 25%는 자막 자리로 비워 둠. 삼각대나 컵 받침으로 고정.</span>
+      </div>
+      <div class="guide-item">
+        <strong>조명</strong>
+        <span>창가 자연광 측광. 역광 금지. 팬 연기는 창문 열고 촬영.</span>
+      </div>
+      <div class="guide-item">
+        <strong>소리</strong>
+        <span>아이폰 내장 마이크 30cm 이내 또는 핀마이크. 지글거리는 현장음은 살리고, 목소리는 조용한 방에서 따로 녹음해 얹어도 됨.</span>
+      </div>
+      <div class="guide-item">
+        <strong>테이크 · 편집</strong>
+        <span>컷당 2~3회, 총 8~10테이크(10~15분). 편집은 컷 연결 + 자막만(30분).</span>
+      </div>
+      <div class="guide-item">
+        <strong>자막</strong>
+        <span>한 줄 14자 이내, 첫 3초는 화면 1/3 크기, 고딕 Bold, 흰 글씨 + 반투명 검정 박스.</span>
+      </div>
+      <div class="guide-item">
+        <strong>BGM</strong>
+        <span>유튜브 오디오 보관함 또는 직접 녹음만. 상업 음원 금지.</span>
+      </div>
+      <div class="guide-item">
+        <strong>업로드</strong>
+        <span>릴스 커버는 25–32초 완성 접시 컷, 쇼츠 설명 첫 줄에 결·온도·두께, 첫 댓글에 링크트리.</span>
+      </div>
+    </div>
+
+    <div class="sub-head">
+      <h3>C-4. 촬영 체크리스트</h3>
+    </div>
+    <div class="checklist-head">
+      <span class="hint" id="storage-note" style="margin:0;">체크 상태는 이 브라우저에 자동 저장됩니다.</span>
+      <output id="progress-text" aria-live="polite" style="font-weight:700;">0 / 10</output>
+    </div>
+    <progress id="progress" max="10" value="0" aria-label="촬영 체크리스트 완료 항목"></progress>
+    <div id="checklist" class="checklist-box">
+      <label><input type="checkbox" id="chk-0"><span>생 등심 클로즈업 + 손끝으로 결 방향 훑는 컷(0–3s) 촬영 완료 [촬영 필요]</span></label>
+      <label><input type="checkbox" id="chk-1"><span>도마 위 결 확인 및 결 반대 방향 슬로우 컷팅(3–10s) 2~3테이크 확보</span></label>
+      <label><input type="checkbox" id="chk-2"><span>팬 위 고기 + 옆에 3:00 타이머 노출 컷(10–18s) 촬영 완료 [촬영 필요]</span></label>
+      <label><input type="checkbox" id="chk-3"><span>1cm 얇은 컷과 2.5cm 두꺼운 컷 나란히 비교 컷(18–25s) 확보</span></label>
+      <label><input type="checkbox" id="chk-4"><span>접시에 내려 3분 둔 뒤 썬 단면 컷(25–32s · 릴스 커버 겸용) 촬영 완료 [촬영 필요]</span></label>
+      <label><input type="checkbox" id="chk-5"><span>인물 컷(06_시연_싱가포르_야외정형_포트레이트.jpg 톤) + 하단 링크 배치 확인(32–38s)</span></label>
+      <label><input type="checkbox" id="chk-6"><span>상단 15%·하단 25% 자막 안전 여백 및 한 줄 14자 이내 자막 적용</span></label>
+      <label><input type="checkbox" id="chk-7"><span>현장 지글거림 + 30cm 이내 별도 녹음 내레이션 음량 밸런스 확인</span></label>
+      <label><input type="checkbox" id="chk-8"><span>유튜브 오디오 보관함 BGM 또는 직접 녹음만 사용 (상업 음원 0건)</span></label>
+      <label><input type="checkbox" id="chk-9"><span>금지 표기 0건 최종 확인 후 릴스 커버(단면 컷) 및 쇼츠 첫 줄(결·온도·두께)·첫 댓글(링크트리) 입력</span></label>
+    </div>
+  </section>
+
+  <!-- LINKS -->
+  <section class="links-section" aria-labelledby="links-title">
+    <h2 id="links-title">공식 CTA 링크</h2>
+    <div class="links-grid">
+      <a href="https://linktr.ee/rhdydwo" target="_blank" rel="noopener">
+        <span>링크트리</span>
+        <span aria-hidden="true">↗</span>
+      </a>
+      <a href="https://ronkoai.github.io/ron-butchery-place/lecture.html?lang=ko" target="_blank" rel="noopener">
+        <span>강연 페이지</span>
+        <span aria-hidden="true">↗</span>
+      </a>
+      <a href="https://ronkoai.github.io/ron-butchery-place/assets/docs/%EA%B3%A0%EC%9A%A9%EC%9E%AC_%EA%B3%A0%EA%B8%B0%EA%B0%95%EC%97%B0_%EC%A0%9C%EC%95%88%EC%84%9C.pdf" target="_blank" rel="noopener">
+        <span>제안서 PDF</span>
+        <span aria-hidden="true">↗</span>
+      </a>
+      <a href="https://docs.google.com/forms/d/e/1FAIpQLSfvz7XSYr_fh99yasvkPRBoGsSHiSxo7KgTYBZ0Kqnj4EkHjA/viewform" target="_blank" rel="noopener">
+        <span>문의 폼</span>
+        <span aria-hidden="true">↗</span>
+      </a>
+      <a href="mailto:rhdydwo@gmail.com" target="_blank" rel="noopener">
+        <span>메일 (rhdydwo@gmail.com)</span>
+        <span aria-hidden="true">↗</span>
+      </a>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <span>내부 검수용 · 게시 전 최종 확인 필요</span>
+  <span>wf-lecture-sns-multi-format-1 · <time datetime="2026-12-08">2026-12-08</time></span>
+</footer>
+
+<div id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+
+<script>
+(() => {
+  'use strict';
+  document.documentElement.classList.add('js');
+
+  const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
+  const panels = Array.from(document.querySelectorAll('[role="tabpanel"]'));
+  const validKeys = new Set(tabs.map(tab => tab.dataset.tab));
+
+  function activateTab(key, updateHash) {
+    const targetKey = validKeys.has(key) ? key : 'insta';
+    tabs.forEach(tab => {
+      const selected = tab.dataset.tab === targetKey;
+      tab.setAttribute('aria-selected', String(selected));
+      tab.tabIndex = selected ? 0 : -1;
+    });
+    panels.forEach(panel => {
+      panel.hidden = panel.dataset.panel !== targetKey;
+    });
+    if (updateHash && window.location.hash !== '#' + targetKey) {
+      history.replaceState(null, '', '#' + targetKey);
+    }
+  }
+
+  function hashKey() {
+    const raw = window.location.hash.replace(/^#/, '');
+    return validKeys.has(raw) ? raw : 'insta';
+  }
+
+  tabs.forEach((tab, index) => {
+    tab.addEventListener('click', () => activateTab(tab.dataset.tab, true));
+    tab.addEventListener('keydown', event => {
+      let next = null;
+      if (event.key === 'ArrowRight') next = (index + 1) % tabs.length;
+      else if (event.key === 'ArrowLeft') next = (index - 1 + tabs.length) % tabs.length;
+      else if (event.key === 'Home') next = 0;
+      else if (event.key === 'End') next = tabs.length - 1;
+      if (next !== null) {
+        event.preventDefault();
+        tabs[next].focus();
+        activateTab(tabs[next].dataset.tab, true);
+      }
+    });
+  });
+
+  window.addEventListener('hashchange', () => activateTab(hashKey(), false));
+  activateTab(hashKey(), false);
+
+  const toast = document.getElementById('toast');
+  let toastTimer;
+  function announce(message) {
+    clearTimeout(toastTimer);
+    toast.textContent = message;
+    toastTimer = setTimeout(() => { toast.textContent = ''; }, 4000);
+  }
+
+  async function copyText(text) {
+    try {
+      if (!navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') {
+        throw new Error('Clipboard API unavailable');
+      }
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch (_) {
+      const active = document.activeElement;
+      const selection = window.getSelection();
+      const ranges = selection
+        ? Array.from({ length: selection.rangeCount }, (_, i) => selection.getRangeAt(i).cloneRange())
+        : [];
+      const field = document.createElement('textarea');
+      field.value = text;
+      field.readOnly = true;
+      field.style.cssText = 'position:fixed;left:-9999px;top:0';
+      document.body.appendChild(field);
+      let ok = false;
+      try {
+        field.focus();
+        field.select();
+        ok = document.execCommand('copy');
+      } catch (_) {
+        ok = false;
+      } finally {
+        field.remove();
+        if (active instanceof HTMLElement) active.focus({ preventScroll: true });
+        if (selection) {
+          selection.removeAllRanges();
+          ranges.forEach(range => selection.addRange(range));
+        }
+      }
+      return ok;
+    }
+  }
+
+  const cardCopies = {
+    1: '[1컷 · 훅]\n같은 1++ 등심인데, 왜 집에서는 그 맛이 안 날까\n고기 탓이 아니었습니다. 결, 온도, 두께 — 세 가지가 달랐습니다.\n2007년부터 고기 현장에서',
+    2: '[2컷 · 문제]\n등급은 맛의 보증서가 아닙니다\n마트에서 산 등심도, 식당에서 구운 등심도 같은 등급입니다. 다른 것은 고기가 아니라 손이었습니다. 같은 고기도 결을 어디로 자르고, 몇 도에서 꺼내고, 얼마나 두껍게 썰었는지에 따라 식감이 갈립니다.',
+    3: '[3컷 · 차이 1 · 결]\n칼을 결대로 넣으면 질겨집니다\n근섬유가 흐르는 방향이 결입니다. 결을 따라 자르면 섬유가 길게 남아 이에 걸리고, 결에 수직으로 자르면 짧게 끊겨 부드럽습니다. 등심·채끝은 결이 한쪽으로 흐르니, 자르기 전에 눈으로 먼저 확인하세요.',
+    4: '[4컷 · 차이 2 · 온도]\n불에서 내린 뒤 3분이 육즙을 지킵니다\n겉이 타도록 구우면 속은 덜 익고, 불에서 바로 썰면 육즙이 도마로 갑니다. 두께 2.5cm 등심은 심부 55~57℃에서 꺼내 3분(두꺼우면 5분) 두세요. 그 사이 잔열로 2~3℃ 더 오르고, 육즙이 다시 고기 안으로 퍼집니다.\n심부 55~57℃ · 잔열 +2~3℃',
+    5: '[5컷 · 차이 3 · 두께]\n같은 등심도 두께가 다르면 다른 고기입니다\n1cm 아래는 센 불에 짧게 — 겉을 익히고 안은 살짝. 2.5cm 이상은 중간 불에서 천천히, 필요하면 뚜껑을 덮어 안쪽까지 열을 넣습니다. 기름이 많은 부위는 불꽃이 올라와 겉이 검게 타고, 기름이 적은 부위는 팬에 기름을 조금 둘러야 합니다.',
+    6: '[6컷 · 요약]\n집에서 바로 쓰는 여섯 가지\n1. 결을 먼저 보고, 결 반대 방향으로 썬다\n2. 굽기 20~30분 전에 냉장고에서 꺼내 둔다\n3. 표면 물기를 키친타월로 닦는다 — 물기가 있으면 굽지 않고 삶긴다\n4. 팬은 충분히 달군 뒤, 고기는 한 번에 두 장까지\n5. 소금은 굽기 직전에, 후추는 불에서 내린 뒤에\n6. 불에서 내려 3분, 썰기 전에 한 번 더',
+    7: '[7컷 · CTA]\n이 순서에는 이름이 있습니다\n2027년, 2007년부터 이어 온 고기 현장의 순서를 강연과 워크숍으로 정리합니다.\n· 이익을 남기는 고기 실전학 — 외식업·유통 (90~120분)\n· 아는 만큼 맛있다, 한우·한돈 테이스팅 토크 — 기업·VIP\n· 고기 인문학 — 기관·대학 (60~90분)\n프로필 링크 → 강연 소개 · 문의\nrhdydwo@gmail.com'
+  };
+
+  document.querySelectorAll('[data-copy-card]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const text = cardCopies[btn.dataset.copyCard] || '';
+      const ok = await copyText(text);
+      announce(ok ? `${btn.dataset.copyCard}컷 카피를 복사했습니다.` : '복사하지 못했습니다. 문구를 직접 선택해 복사해 주세요.');
+    });
+  });
+
+  document.getElementById('copy-all-insta').addEventListener('click', async () => {
+    const all = [1, 2, 3, 4, 5, 6, 7].map(n => cardCopies[n]).join('\n\n');
+    const ok = await copyText(all);
+    announce(ok ? '7컷 카피 전체를 복사했습니다.' : '복사하지 못했습니다. 문구를 직접 선택해 복사해 주세요.');
+  });
+
+  document.querySelectorAll('[data-copy-target]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const target = document.getElementById(btn.dataset.copyTarget);
+      const text = target ? target.value : '';
+      const ok = await copyText(text);
+      announce(ok ? '문안을 복사했습니다.' : '복사하지 못했습니다. 문구를 직접 선택해 복사해 주세요.');
+    });
+  });
+
+  document.getElementById('copy-hashtags').addEventListener('click', async () => {
+    const chips = Array.from(document.querySelectorAll('#hashtags-list .chip'), el => el.textContent.trim());
+    const ok = await copyText(chips.join(' '));
+    announce(ok ? '해시태그 8개를 복사했습니다.' : '복사하지 못했습니다. 해시태그를 직접 선택해 복사해 주세요.');
+  });
+
+  const storageKey = 'preview-lecture-sns-1-checklist';
+  const boxes = Array.from(document.querySelectorAll('#checklist input[type="checkbox"]'));
+  const progressText = document.getElementById('progress-text');
+  const progressBar = document.getElementById('progress');
+  const storageNote = document.getElementById('storage-note');
+
+  function updateProgress() {
+    const done = boxes.filter(b => b.checked).length;
+    progressText.textContent = `${done} / ${boxes.length}`;
+    progressBar.value = done;
+  }
+
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey));
+    if (Array.isArray(saved) && saved.length === boxes.length && saved.every(v => typeof v === 'boolean')) {
+      boxes.forEach((b, i) => { b.checked = saved[i]; });
+    }
+  } catch (_) {
+    storageNote.textContent = '저장된 체크 상태를 불러올 수 없습니다. 현재 화면에서 체크할 수 있습니다.';
+  }
+
+  boxes.forEach(box => {
+    box.addEventListener('change', () => {
+      updateProgress();
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(boxes.map(b => b.checked)));
+        storageNote.textContent = '체크 상태는 이 브라우저에 자동 저장됩니다.';
+      } catch (_) {
+        storageNote.textContent = '브라우저 저장을 사용할 수 없어 새로고침하면 체크 상태가 초기화됩니다.';
+      }
+    });
+  });
+
+  updateProgress();
+})();
+</script>
+</body>
+</html>
